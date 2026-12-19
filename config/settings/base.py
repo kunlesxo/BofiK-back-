@@ -115,6 +115,10 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
     ],
+    # Used by LoginRateThrottle: attempts per IP address per minute.
+    "DEFAULT_THROTTLE_RATES": {
+        "login": "10/min",
+    },
 }
 
 SPECTACULAR_SETTINGS = {

@@ -28,6 +28,17 @@ from .serializers import (
     StaffAuditLogSerializer,
 )
 from .permissions import CanManageStaff
+from .staff_access import (
+    director_change_problem,
+    revoke_refresh_tokens,
+)
+
+# Maps the status API actions onto the change names used by the Director rules.
+STATUS_CHANGES = {
+    "SUSPEND": "suspend",
+    "REACTIVATE": "reactivate",
+    "TERMINATE": "terminate",
+}
 
 
 # ============================================================
@@ -284,6 +295,22 @@ class StaffRoleAssignmentView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
+        # Directors are protected: only a Director or superuser may change
+        # one, and the last active Director cannot be removed.
+        problem = director_change_problem(
+            actor=request.user,
+            profile=profile,
+            change="role",
+            new_role=group.name,
+        )
+
+        if problem:
+            problem_status, message = problem
+            return Response(
+                {"detail": message},
+                status=problem_status,
+            )
+
         assign_primary_role(
             staff=profile,
             group=group,
@@ -333,6 +360,28 @@ class StaffStatusView(APIView):
         )
 
         action = request.data.get("action")
+        change = STATUS_CHANGES.get(action)
+
+        # Nobody can suspend or terminate their own account.
+        if change in ("suspend", "terminate") and profile.user_id == request.user.id:
+            return Response(
+                {"detail": "You cannot suspend or terminate your own account."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if change:
+            problem = director_change_problem(
+                actor=request.user,
+                profile=profile,
+                change=change,
+            )
+
+            if problem:
+                problem_status, message = problem
+                return Response(
+                    {"detail": message},
+                    status=problem_status,
+                )
 
         if action == "SUSPEND":
             if profile.status != StaffProfile.Status.ACTIVE:
@@ -393,6 +442,11 @@ class StaffStatusView(APIView):
         profile.user.save(
             update_fields=["is_active"]
         )
+
+        # A suspended or terminated person must not be able to refresh
+        # their session, so every outstanding refresh token is revoked.
+        if action in ("SUSPEND", "TERMINATE"):
+            revoke_refresh_tokens(profile.user)
 
         StaffAuditLog.objects.create(
             staff=profile,

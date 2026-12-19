@@ -1,9 +1,21 @@
 
+from django.contrib.auth import get_user_model
 from rest_framework import serializers
-from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+from rest_framework_simplejwt.exceptions import InvalidToken
+from rest_framework_simplejwt.serializers import (
+    TokenObtainPairSerializer,
+    TokenRefreshSerializer,
+)
+from rest_framework_simplejwt.settings import api_settings
+from rest_framework_simplejwt.tokens import RefreshToken
 
-from apps.accounts.models import StaffProfile
-from apps.accounts.role_catalog import ROLE_CONFIG
+from apps.accounts.staff_access import (
+    bofik_role_names,
+    get_staff_profile,
+    portal_for_role,
+    staff_access_problem,
+)
+
 
 class BofikTokenObtainPairSerializer(TokenObtainPairSerializer):
     portal = serializers.ChoiceField(
@@ -16,61 +28,39 @@ class BofikTokenObtainPairSerializer(TokenObtainPairSerializer):
         requested_portal = attrs.get("portal")
 
         # Authenticate the user and generate JWT tokens.
+        # Django refuses inactive users at this step.
         data = super().validate(attrs)
-
-        # Keep compatibility with existing clients that do not
-        # specify a staff portal.
-        if not requested_portal:
-            return data
 
         user = self.user
 
-        # Only registered staff members can access staff portals.
-        staff_profile = StaffProfile.objects.filter(
-            user=user
-        ).first()
+        # Accounts without a staff profile (customers, merchants)
+        # have no staff portal.
+        if get_staff_profile(user) is None:
+            if requested_portal:
+                raise serializers.ValidationError({
+                    "detail": (
+                        "This account is not authorised "
+                        "to access a staff portal."
+                    )
+                })
 
-        if not staff_profile:
-            raise serializers.ValidationError({
-                "detail": (
-                    "This account is not authorised "
-                    "to access a staff portal."
-                )
-            })
+            return data
 
-        # Suspended or terminated staff cannot log in.
-        if staff_profile.status != StaffProfile.Status.ACTIVE:
-            raise serializers.ValidationError({
-                "detail": "This staff account is not active."
-            })
+        # Staff are checked on every login, whether or not the client
+        # names a portal. A status change made outside the API, such as
+        # in the Django admin, is still enforced here.
+        problem = staff_access_problem(user)
 
-        # Retrieve the user's assigned Bofik roles.
-        roles = list(
-            user.groups.filter(
-                name__in=ROLE_CONFIG.keys()
-            ).values_list("name", flat=True)
-        )
+        if problem:
+            raise serializers.ValidationError({"detail": problem})
 
-        # Each staff account must have exactly one primary role.
-        if len(roles) != 1:
-            raise serializers.ValidationError({
-                "detail": (
-                    "Your account must have exactly one "
-                    "assigned Bofik staff role."
-                )
-            })
+        role = bofik_role_names(user)[0]
 
-        role = roles[0]
+        # The role decides the portal. The client may name it, but it
+        # cannot choose a different one.
+        authorised_portal = portal_for_role(role)
 
-        # Determine the portal authorised for the assigned role.
-        authorised_portal = (
-            "executive"
-            if role == "Owner / Director"
-            else "staff"
-        )
-
-        # Reject attempts to use the wrong login channel.
-        if requested_portal != authorised_portal:
+        if requested_portal and requested_portal != authorised_portal:
             raise serializers.ValidationError({
                 "detail": (
                     "You are not authorised to access "
@@ -86,3 +76,31 @@ class BofikTokenObtainPairSerializer(TokenObtainPairSerializer):
         }
 
         return data
+
+
+class BofikTokenRefreshSerializer(TokenRefreshSerializer):
+    """
+    Issue a new access token only while the account may still use Bofik.
+
+    A suspended or terminated staff member, or a deactivated account, loses
+    the refresh token as well as the access token.
+    """
+
+    def validate(self, attrs):
+        # Raises TokenError if the token is expired, invalid or blacklisted.
+        token = RefreshToken(attrs["refresh"])
+
+        user = (
+            get_user_model()
+            .objects
+            .filter(pk=token[api_settings.USER_ID_CLAIM])
+            .first()
+        )
+
+        if user is None or not user.is_active or staff_access_problem(user):
+            token.blacklist()
+
+            # Generic message: do not reveal why the session ended.
+            raise InvalidToken("Token is invalid or expired")
+
+        return super().validate(attrs)

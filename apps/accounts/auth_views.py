@@ -4,16 +4,46 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from rest_framework.throttling import SimpleRateThrottle
+
 from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
-from rest_framework_simplejwt.views import TokenObtainPairView
+from rest_framework_simplejwt.views import (
+    TokenObtainPairView,
+    TokenRefreshView,
+)
 
-from apps.accounts.auth_serializers import BofikTokenObtainPairSerializer
+from apps.accounts.auth_serializers import (
+    BofikTokenObtainPairSerializer,
+    BofikTokenRefreshSerializer,
+)
 from apps.accounts.models import StaffProfile
 from apps.accounts.role_catalog import ROLE_CONFIG
 
+
+class LoginRateThrottle(SimpleRateThrottle):
+    """
+    Limit sign-in attempts per IP address. Failed attempts count too,
+    so guessing passwords is slowed down. The rate is set in
+    REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]["login"].
+    """
+
+    scope = "login"
+
+    def get_cache_key(self, request, view):
+        return self.cache_format % {
+            "scope": self.scope,
+            "ident": self.get_ident(request),
+        }
+
+
 class BofikTokenObtainPairView(TokenObtainPairView):
     serializer_class = BofikTokenObtainPairSerializer
+    throttle_classes = [LoginRateThrottle]
+
+
+class BofikTokenRefreshView(TokenRefreshView):
+    serializer_class = BofikTokenRefreshSerializer
 
 class StaffMeView(APIView):
     """

@@ -3,11 +3,10 @@ from django.urls import path
 
 from apps.accounts.auth_views import (
     BofikTokenObtainPairView,
+    BofikTokenRefreshView,
     LogoutView,
     StaffMeView,
 )
-
-from rest_framework_simplejwt.views import TokenRefreshView
 
 from .views import (
     CustomerRegistrationView,
@@ -80,7 +79,7 @@ urlpatterns = [
     ),
     path(
         "token/refresh/",
-        TokenRefreshView.as_view(),
+        BofikTokenRefreshView.as_view(),
         name="token_refresh",
     ),
     path(
