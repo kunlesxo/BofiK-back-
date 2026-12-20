@@ -1,0 +1,887 @@
+"""
+Unit code rules. Every state change goes through this module so that the
+event history, stock counts and permissions stay consistent.
+"""
+
+import secrets
+import uuid
+from decimal import Decimal
+
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db.models import Sum
+from django.db import transaction
+from django.utils import timezone
+
+from apps.locations.access import (
+    get_accessible_locations,
+    user_can_access_location,
+    user_has_staff_permission,
+)
+from apps.locations.models import OrganizationalLocation
+from apps.notifications.models import Notification
+from apps.notifications.services import actor_label, notify_directors, notify_group, notify_location_group
+
+TECHNOLOGY_ROOM_GROUP = "Technology Room"
+from apps.products.models import Product, UnitOfMeasure
+
+from .models import (
+    SalesCart,
+    SalesCartLine,
+    SalesOrder,
+    SalesOrderLine,
+    StockAdjustment,
+    UnitCode,
+    UnitCodeEvent,
+)
+
+Event = UnitCodeEvent.EventType
+
+
+def _require(user, codename):
+    if not user_has_staff_permission(user, f"unitcodes.{codename}"):
+        raise PermissionDenied("You do not have permission for this action.")
+
+
+def _positive_int(value, field):
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        raise ValidationError({field: "Enter a whole number."})
+    if number <= 0:
+        raise ValidationError({field: "Must be greater than zero."})
+    return number
+
+
+def _positive_price(value):
+    try:
+        price = Decimal(str(value))
+    except Exception:
+        raise ValidationError({"price": "Enter a valid price."})
+    if price <= 0:
+        raise ValidationError({"price": "Price must be greater than zero."})
+    return price.quantize(Decimal("0.01"))
+
+
+def _new_unit_code():
+    """A unit code is an opaque, unguessable identifier. Product, site and purchase live on the record."""
+    while True:
+        candidate = str(uuid.uuid4()).upper()
+        if not UnitCode.objects.filter(code=candidate).exists():
+            return candidate
+
+
+def _new_code_value(prefix):
+    """Order references only: a prefix plus a random token."""
+    while True:
+        candidate = f"{prefix}-{secrets.token_hex(3).upper()}"
+        if not SalesOrder.objects.filter(reference=candidate).exists():
+            return candidate
+
+
+def _record(code, event_type, actor, *, quantity_change=0, old="", new="", reference="", reason=""):
+    return UnitCodeEvent.objects.create(
+        unit_code=code,
+        event_type=event_type,
+        quantity_change=quantity_change,
+        remaining_after=code.quantity_remaining,
+        reserved_after=code.quantity_reserved,
+        old_value=str(old),
+        new_value=str(new),
+        reference=reference,
+        reason=reason,
+        actor=actor,
+    )
+
+
+def _check_operational_access(user, location):
+    if not user_can_access_location(user, location, allow_global_view=False):
+        raise PermissionDenied("This action is only allowed at a location you are assigned to.")
+
+
+def _close_if_empty(code, actor):
+    if code.quantity_remaining == 0 and code.status != UnitCode.Status.CLOSED:
+        code.status = UnitCode.Status.CLOSED
+        code.closed_at = timezone.now()
+        code.save()
+        _record(code, Event.CLOSED, actor, reason="Remaining stock reached zero.")
+        notify_group(
+            TECHNOLOGY_ROOM_GROUP,
+            event_type="unit_code_next_due",
+            category=Notification.Category.INVENTORY,
+            title="Next unit code due",
+            message=(
+                f"{code.code} at {code.location.code} has sold out. "
+                "Create the next unit code for this product and branch."
+            ),
+            severity=Notification.Severity.IMPORTANT,
+            actor=actor,
+            object_type="unit_code",
+            object_id=str(code.pk),
+            metadata={"location": code.location.code, "product": str(code.product_id)},
+        )
+        notify_directors(
+            event_type="unit_code_closed",
+            category=Notification.Category.INVENTORY,
+            title="Unit code closed",
+            message=f"{code.code} at {code.location.code} has sold out. The next unit code is due.",
+            severity=Notification.Severity.INFO,
+            actor=actor,
+            object_type="unit_code",
+            object_id=str(code.pk),
+            metadata={"location": code.location.code, "product": str(code.product_id)},
+        )
+
+
+def _issue_code(*, user, purchase, submission, location, quantity, origin, received_on=None,
+                counted=None):
+    """Create a code from a purchase and its submitted price. Shared by receiving and opening stock."""
+    cost_per_unit = purchase.unit_cost
+    purchase.quantity_allocated += quantity
+    purchase.save()
+    code = UnitCode.objects.create(
+        code=_new_unit_code(),
+        product=purchase.product,
+        location=location,
+        unit_of_measure=purchase.unit_of_measure,
+        origin=origin,
+        purchase=purchase,
+        price_submission=submission,
+        cost_per_unit=cost_per_unit,
+        total_cost=(cost_per_unit * quantity).quantize(Decimal("0.01")),
+        quantity_received=quantity,
+        quantity_remaining=quantity,
+        quantity_reserved=0,
+        price=submission.selling_price,
+        received_on=received_on or timezone.localdate(),
+        created_by=user,
+    )
+    _record(
+        code, Event.CREATED, user, quantity_change=quantity,
+        new=submission.selling_price, reference=purchase.reference,
+        reason=f"Cost {cost_per_unit} per unit from {purchase.reference}",
+    )
+    if counted is not None:
+        code.counted_quantity = counted
+        code.receipt_confirmed_at = timezone.now()
+        code.receipt_confirmed_by = user
+        code.save()
+        _record(code, Event.RECEIPT_CONFIRMED, user, quantity_change=0,
+                reason=f"Counted {counted} on opening stock")
+    return code
+
+
+def _active_submission(purchase):
+    from apps.purchases.models import PriceSubmission
+    submission = PriceSubmission.objects.filter(
+        purchase=purchase, status=PriceSubmission.Status.SUBMITTED
+    ).first()
+    if submission is None:
+        raise ValidationError("This purchase has no active price from Finance yet.")
+    return submission
+
+
+def create_unit_code(*, user, purchase_id, price_submission_id, location_id, quantity, received_on=None):
+    """Technology room creates a code from a purchase and the active price Finance submitted."""
+    from apps.purchases.models import PriceSubmission, Purchase
+
+    _require(user, "create_unit_code")
+    quantity = _positive_int(quantity, "quantity")
+
+    with transaction.atomic():
+        try:
+            purchase = Purchase.objects.select_for_update().get(pk=purchase_id)
+        except (Purchase.DoesNotExist, ValueError, ValidationError):
+            raise ValidationError({"purchase_id": "Purchase not found."})
+        try:
+            submission = PriceSubmission.objects.get(
+                pk=price_submission_id, purchase=purchase, status=PriceSubmission.Status.SUBMITTED,
+            )
+        except (PriceSubmission.DoesNotExist, ValueError, ValidationError):
+            raise ValidationError(
+                {"price_submission_id": "Use the active price Finance submitted for this purchase."}
+            )
+        if quantity > purchase.quantity_unallocated:
+            raise ValidationError(
+                {"quantity": f"Only {purchase.quantity_unallocated} unallocated from {purchase.reference}."}
+            )
+        try:
+            location = OrganizationalLocation.objects.get(pk=location_id)
+        except (OrganizationalLocation.DoesNotExist, ValueError, ValidationError):
+            raise ValidationError({"location_id": "Location not found."})
+        if location.status != OrganizationalLocation.Status.ACTIVE:
+            raise ValidationError({"location_id": "This location is not active."})
+
+        return _issue_code(
+            user=user, purchase=purchase, submission=submission, location=location,
+            quantity=quantity, origin=UnitCode.Origin.WAREHOUSE_RECEIPT, received_on=received_on,
+        )
+
+
+def set_price(*, user, unit_code_id, price, reason=""):
+    _require(user, "set_unit_price")
+    price = _positive_price(price)
+    with transaction.atomic():
+        code = UnitCode.objects.select_for_update().get(pk=unit_code_id)
+        if code.status == UnitCode.Status.CLOSED:
+            raise ValidationError("A closed unit code cannot be repriced.")
+        if code.price == price:
+            raise ValidationError({"price": "The price is already set to this amount."})
+        old = code.price
+        code.price = price
+        code.save()
+        # Orders already placed keep the price they were made at (SalesOrderLine.unit_price).
+        _record(code, Event.PRICE_CHANGED, user, old=old, new=price, reason=reason)
+    return code
+
+
+def stop_sales(*, user, unit_code_id, reason):
+    _require(user, "stop_unit_sales")
+    if not reason or not reason.strip():
+        raise ValidationError({"reason": "A reason is required to stop sales."})
+    with transaction.atomic():
+        code = UnitCode.objects.select_for_update().select_related("location").get(pk=unit_code_id)
+        if code.status != UnitCode.Status.OPEN:
+            raise ValidationError("Only an open unit code can be stopped.")
+        code.status = UnitCode.Status.STOPPED
+        code.stop_reason = reason.strip()
+        code.stopped_by = user
+        code.stopped_at = timezone.now()
+        code.restart_requested_by = None
+        code.restart_requested_at = None
+        code.save()
+        _record(code, Event.STOPPED, user, reason=reason.strip())
+        notify_directors(
+            event_type="unit_code_stopped",
+            category=Notification.Category.INVENTORY,
+            title="Unit code sales stopped",
+            message=f"{actor_label(user)} stopped sales on {code.code} at {code.location.code}: {reason.strip()}",
+            severity=Notification.Severity.IMPORTANT,
+            actor=user,
+            object_type="unit_code",
+            object_id=str(code.pk),
+            metadata={"location": code.location.code},
+        )
+    return code
+
+
+def request_restart(*, user, unit_code_id, reason):
+    _require(user, "stop_unit_sales")
+    if not reason or not reason.strip():
+        raise ValidationError({"reason": "A reason is required to request a restart."})
+    with transaction.atomic():
+        code = UnitCode.objects.select_for_update().get(pk=unit_code_id)
+        if code.status != UnitCode.Status.STOPPED:
+            raise ValidationError("Only a stopped unit code can be restarted.")
+        code.restart_requested_by = user
+        code.restart_requested_at = timezone.now()
+        code.save()
+        _record(code, Event.RESTART_REQUESTED, user, reason=reason.strip())
+    return code
+
+
+def approve_restart(*, user, unit_code_id):
+    _require(user, "approve_unit_restart")
+    with transaction.atomic():
+        code = UnitCode.objects.select_for_update().get(pk=unit_code_id)
+        if code.status != UnitCode.Status.STOPPED:
+            raise ValidationError("Only a stopped unit code can be restarted.")
+        if code.restart_requested_by_id is None:
+            raise ValidationError("A restart must be requested before it can be approved.")
+        if code.restart_requested_by_id == user.pk:
+            raise PermissionDenied("The person who requested the restart cannot approve it.")
+        code.status = UnitCode.Status.OPEN
+        code.restart_approved_by = user
+        code.restart_approved_at = timezone.now()
+        code.save()
+        _record(code, Event.RESTARTED, user, reason="Restart approved by a second person.")
+        notify_directors(
+            event_type="unit_code_restarted",
+            category=Notification.Category.INVENTORY,
+            title="Unit code sales restarted",
+            message=f"{actor_label(user)} approved the restart of {code.code} at {code.location.code}.",
+            severity=Notification.Severity.INFO,
+            actor=user,
+            object_type="unit_code",
+            object_id=str(code.pk),
+            metadata={"location": code.location.code},
+        )
+    return code
+
+
+def move_stock(*, user, unit_code_id, quantity, to_location_id, reason=""):
+    """Move part of a code to another location. The receiving location gets a new linked code."""
+    _require(user, "move_unit_stock")
+    quantity = _positive_int(quantity, "quantity")
+    try:
+        target_location = OrganizationalLocation.objects.get(pk=to_location_id)
+    except (OrganizationalLocation.DoesNotExist, ValueError, ValidationError):
+        raise ValidationError({"to_location_id": "Destination not found."})
+    if target_location.status != OrganizationalLocation.Status.ACTIVE:
+        raise ValidationError({"to_location_id": "The destination is not active."})
+
+    with transaction.atomic():
+        source = UnitCode.objects.select_for_update().select_related("location").get(pk=unit_code_id)
+        _check_operational_access(user, source.location)
+        if source.location_id == target_location.pk:
+            raise ValidationError({"to_location_id": "Stock must move to a different location."})
+        if source.status != UnitCode.Status.OPEN:
+            raise ValidationError("Only an open unit code can be moved.")
+        if source.receipt_confirmed_at is None:
+            raise ValidationError("Count the stock in before moving it on.")
+        if quantity > source.available_quantity:
+            raise ValidationError({"quantity": f"Only {source.available_quantity} available to move."})
+
+        target = UnitCode.objects.create(
+            code=_new_unit_code(),
+            product=source.product,
+            location=target_location,
+            unit_of_measure=source.unit_of_measure,
+            origin=UnitCode.Origin.TRANSFER_IN,
+            source_code=source,
+            quantity_received=quantity,
+            quantity_remaining=quantity,
+            quantity_reserved=0,
+            price=source.price,
+            purchase=source.purchase,
+            price_submission=source.price_submission,
+            cost_per_unit=source.cost_per_unit,
+            total_cost=(
+                (source.cost_per_unit * quantity).quantize(Decimal("0.01"))
+                if source.cost_per_unit is not None else None
+            ),
+            received_on=timezone.localdate(),
+            created_by=user,
+        )
+
+        source.quantity_remaining -= quantity
+        source.save()
+        _record(source, Event.SENT_OUT, user, quantity_change=-quantity,
+                reference=target.code, reason=reason)
+        _record(target, Event.RECEIVED_IN, user, quantity_change=quantity,
+                reference=source.code, reason=reason)
+        _record(target, Event.CREATED, user, quantity_change=quantity,
+                reference=source.code, new=target.price)
+        _close_if_empty(source, user)
+    return target
+
+
+def report_loss(*, user, unit_code_id, quantity, kind, reason):
+    """Stock keepers report a shortage or damage on a code at their location."""
+    _require(user, "report_unit_shortage")
+    quantity = _positive_int(quantity, "quantity")
+    if kind not in (Event.SHORTAGE, Event.DAMAGE):
+        raise ValidationError({"kind": "Choose shortage or damage."})
+    if not reason or not reason.strip():
+        raise ValidationError({"reason": "Describe the shortage or damage."})
+
+    with transaction.atomic():
+        code = UnitCode.objects.select_for_update().select_related("location").get(pk=unit_code_id)
+        _check_operational_access(user, code.location)
+        if code.status == UnitCode.Status.CLOSED:
+            raise ValidationError("A closed unit code cannot take a shortage.")
+        if quantity > code.available_quantity:
+            raise ValidationError({"quantity": f"Only {code.available_quantity} available to report against."})
+        code.quantity_remaining -= quantity
+        code.save()
+        _record(code, kind, user, quantity_change=-quantity, reason=reason.strip())
+        _close_if_empty(code, user)
+    return code
+
+
+def create_sales_order(*, user, location_id, customer_name, lines):
+    """Rep attaches unit codes to a customer order. Stock is reserved until released."""
+    _require(user, "create_sales_order")
+    if not customer_name or not str(customer_name).strip():
+        raise ValidationError({"customer_name": "Customer name is required."})
+    if not lines:
+        raise ValidationError({"lines": "Add at least one unit code to the order."})
+
+    try:
+        location = OrganizationalLocation.objects.get(pk=location_id)
+    except (OrganizationalLocation.DoesNotExist, ValueError, ValidationError):
+        raise ValidationError({"location_id": "Location not found."})
+    _check_operational_access(user, location)
+
+    requested = []
+    seen = set()
+    for line in lines:
+        code_id = line.get("unit_code_id")
+        if code_id in seen:
+            raise ValidationError({"lines": "Each unit code can appear once per order."})
+        seen.add(code_id)
+        requested.append((code_id, _positive_int(line.get("quantity"), "quantity")))
+
+    with transaction.atomic():
+        reference = _new_code_value("SO")
+        order = SalesOrder.objects.create(
+            reference=reference,
+            location=location,
+            customer_name=str(customer_name).strip(),
+            total_amount=Decimal("0.00"),
+            created_by=user,
+        )
+        total = Decimal("0.00")
+        for code_id, quantity in requested:
+            try:
+                code = UnitCode.objects.select_for_update().get(pk=code_id)
+            except (UnitCode.DoesNotExist, ValueError, ValidationError):
+                raise ValidationError({"lines": "A unit code was not found."})
+            if code.location_id != location.pk:
+                raise ValidationError({"lines": f"{code.code} does not belong to this branch."})
+            if code.status != UnitCode.Status.OPEN:
+                raise ValidationError({"lines": f"{code.code} is not open for sale."})
+            if code.receipt_confirmed_at is None:
+                raise ValidationError({"lines": f"{code.code} has not been counted in yet."})
+            if quantity > code.available_quantity:
+                raise ValidationError({"lines": f"{code.code} has only {code.available_quantity} available."})
+
+            line_total = code.price * quantity
+            SalesOrderLine.objects.create(
+                order=order,
+                unit_code=code,
+                quantity=quantity,
+                unit_price=code.price,
+                line_total=line_total,
+            )
+            code.quantity_reserved += quantity
+            code.save()
+            _record(code, Event.RESERVED, user, reference=reference, quantity_change=0,
+                    reason=f"{quantity} reserved for {order.customer_name}")
+            total += line_total
+
+        order.total_amount = total
+        order.save()
+    return order
+
+
+def _order_lines(order):
+    return list(order.lines.select_related("unit_code"))
+
+
+def release_sales_order(*, user, reference):
+    """Stock keeper releases goods against an order reference."""
+    _require(user, "release_sales_order")
+    with transaction.atomic():
+        order = SalesOrder.objects.select_for_update().select_related("location").get(reference=reference)
+        _check_operational_access(user, order.location)
+        if order.status != SalesOrder.Status.PENDING:
+            raise ValidationError("This order has already been released or cancelled.")
+        if order.payment_status != SalesOrder.PaymentStatus.PAID:
+            raise ValidationError("Goods can only be released once the payment is verified.")
+
+        for line in _order_lines(order):
+            code = UnitCode.objects.select_for_update().get(pk=line.unit_code_id)
+            code.quantity_reserved -= line.quantity
+            code.quantity_remaining -= line.quantity
+            code.save()
+            _record(code, Event.SALE_RELEASED, user, quantity_change=-line.quantity,
+                    reference=order.reference,
+                    reason=f"Released to {order.customer_name}")
+            _close_if_empty(code, user)
+
+        order.status = SalesOrder.Status.RELEASED
+        order.released_by = user
+        order.released_at = timezone.now()
+        order.save()
+        from apps.payments.models import VirtualAccount
+        VirtualAccount.objects.filter(order=order).update(status=VirtualAccount.Status.CLOSED)
+    return order
+
+
+def cancel_sales_order(*, user, reference, reason):
+    _require(user, "create_sales_order")
+    if not reason or not reason.strip():
+        raise ValidationError({"reason": "A reason is required to cancel an order."})
+    with transaction.atomic():
+        order = SalesOrder.objects.select_for_update().select_related("location").get(reference=reference)
+        _check_operational_access(user, order.location)
+        if order.status != SalesOrder.Status.PENDING:
+            raise ValidationError("Only an order awaiting release can be cancelled.")
+        if order.amount_paid > 0:
+            raise ValidationError("A paid order cannot be cancelled here. Finance must refund it first.")
+
+        for line in _order_lines(order):
+            code = UnitCode.objects.select_for_update().get(pk=line.unit_code_id)
+            code.quantity_reserved -= line.quantity
+            code.save()
+            _record(code, Event.RESERVATION_CANCELLED, user, reference=order.reference,
+                    reason=reason.strip())
+
+        order.status = SalesOrder.Status.CANCELLED
+        order.cancelled_by = user
+        order.cancelled_at = timezone.now()
+        order.cancel_reason = reason.strip()
+        order.save()
+        from apps.payments.models import VirtualAccount
+        VirtualAccount.objects.filter(order=order).update(status=VirtualAccount.Status.CLOSED)
+    return order
+
+
+def visible_unit_codes(user):
+    if user.is_superuser or user_has_staff_permission(user, "unitcodes.view_all_unit_codes"):
+        return UnitCode.objects.all()
+    _require(user, "view_unit_codes")
+    return UnitCode.objects.filter(location__in=get_accessible_locations(user))
+
+
+def visible_sales_orders(user):
+    if user.is_superuser or user_has_staff_permission(user, "unitcodes.view_all_unit_codes"):
+        return SalesOrder.objects.all()
+    _require(user, "view_unit_codes")
+    return SalesOrder.objects.filter(location__in=get_accessible_locations(user))
+
+
+# ---------- carts (multi-product baskets, one unit code per line) ----------
+
+def _cart_for_operator(user, cart_id, *, lock=False):
+    _require(user, "create_sales_order")
+    queryset = SalesCart.objects.select_related("location")
+    if lock:
+        queryset = queryset.select_for_update()
+    try:
+        cart = queryset.get(pk=cart_id)
+    except (SalesCart.DoesNotExist, ValueError, ValidationError):
+        raise ValidationError({"cart_id": "Cart not found."})
+    _check_operational_access(user, cart.location)
+    return cart
+
+
+def open_cart(*, user, location_id, customer_name):
+    _require(user, "create_sales_order")
+    if not customer_name or not str(customer_name).strip():
+        raise ValidationError({"customer_name": "Customer name is required."})
+    try:
+        location = OrganizationalLocation.objects.get(pk=location_id)
+    except (OrganizationalLocation.DoesNotExist, ValueError, ValidationError):
+        raise ValidationError({"location_id": "Location not found."})
+    _check_operational_access(user, location)
+    return SalesCart.objects.create(
+        location=location, customer_name=str(customer_name).strip(), created_by=user
+    )
+
+
+def add_to_cart(*, user, cart_id, unit_code_id, quantity):
+    quantity = _positive_int(quantity, "quantity")
+    with transaction.atomic():
+        cart = _cart_for_operator(user, cart_id, lock=True)
+        if cart.status != SalesCart.Status.OPEN:
+            raise ValidationError("This cart is no longer open.")
+        try:
+            code = UnitCode.objects.get(pk=unit_code_id)
+        except (UnitCode.DoesNotExist, ValueError, ValidationError):
+            raise ValidationError({"unit_code_id": "Unit code not found."})
+        if code.location_id != cart.location_id:
+            raise ValidationError({"unit_code_id": f"{code.code} is not sold at this branch."})
+        if code.status != UnitCode.Status.OPEN:
+            raise ValidationError({"unit_code_id": f"{code.code} is not open for sale."})
+        if code.receipt_confirmed_at is None:
+            raise ValidationError({"unit_code_id": f"{code.code} has not been counted in yet."})
+        other_lines = cart.lines.exclude(unit_code=code).aggregate(total=Sum("quantity"))["total"] or 0
+        if quantity > code.available_quantity:
+            raise ValidationError({"quantity": f"Only {code.available_quantity} available on {code.code}."})
+        SalesCartLine.objects.update_or_create(
+            cart=cart, unit_code=code, defaults={"quantity": quantity}
+        )
+    return cart
+
+
+def remove_from_cart(*, user, cart_id, unit_code_id):
+    with transaction.atomic():
+        cart = _cart_for_operator(user, cart_id, lock=True)
+        if cart.status != SalesCart.Status.OPEN:
+            raise ValidationError("This cart is no longer open.")
+        deleted, _ = cart.lines.filter(unit_code_id=unit_code_id).delete()
+        if not deleted:
+            raise ValidationError({"unit_code_id": "That unit code is not in this cart."})
+    return cart
+
+
+def cart_summary(user, cart_id):
+    cart = _cart_for_operator(user, cart_id)
+    lines = []
+    total = Decimal("0.00")
+    for line in cart.lines.select_related("unit_code__product", "unit_code__unit_of_measure"):
+        line_total = line.unit_code.price * line.quantity
+        total += line_total
+        lines.append({
+            "unit_code": line.unit_code.code,
+            "product": line.unit_code.product.name,
+            "unit": line.unit_code.unit_of_measure.code,
+            "quantity": line.quantity,
+            "available": line.unit_code.available_quantity,
+            "unit_price": str(line.unit_code.price),
+            "line_total": str(line_total),
+        })
+    return {
+        "id": str(cart.pk),
+        "status": cart.status,
+        "location": cart.location.code,
+        "customer_name": cart.customer_name,
+        "lines": lines,
+        "total_amount": str(total),
+    }
+
+
+def checkout_cart(*, user, cart_id):
+    """Turn the cart into one sales order (reserving every line) and issue its bank account."""
+    from apps.payments.services import issue_virtual_account
+
+    with transaction.atomic():
+        cart = _cart_for_operator(user, cart_id, lock=True)
+        if cart.status != SalesCart.Status.OPEN:
+            raise ValidationError("This cart has already been checked out.")
+        lines = list(cart.lines.select_related("unit_code"))
+        if not lines:
+            raise ValidationError("Add at least one product to the cart.")
+        order = create_sales_order(
+            user=user,
+            location_id=cart.location_id,
+            customer_name=cart.customer_name,
+            lines=[{"unit_code_id": str(line.unit_code_id), "quantity": line.quantity} for line in lines],
+        )
+        issue_virtual_account(order)
+        notify_location_group(
+            cart.location,
+            "Stock Officer",
+            event_type="order_awaiting_payment",
+            category=Notification.Category.INVENTORY,
+            title="New sales order",
+            message=f"{order.reference} for {order.customer_name} ({order.total_amount}). Awaiting payment before release.",
+            severity=Notification.Severity.INFO,
+            actor=user,
+            object_type="sales_order",
+            object_id=str(order.pk),
+            metadata={"reference": order.reference},
+        )
+        cart.status = SalesCart.Status.CHECKED_OUT
+        cart.order = order
+        cart.save()
+    return order
+
+
+# ---------- Stage 5: receiving, adjustments, opening stock ----------
+
+def _non_negative_int(value, field):
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        raise ValidationError({field: "Enter a whole number."})
+    if number < 0:
+        raise ValidationError({field: "Cannot be negative."})
+    return number
+
+
+def confirm_receipt(*, user, unit_code_id, counted_quantity, notes=""):
+    """A stock officer counts goods that arrived. A short count is recorded as a shortage on receipt."""
+    _require(user, "confirm_receipt")
+    counted = _non_negative_int(counted_quantity, "counted_quantity")
+    with transaction.atomic():
+        code = UnitCode.objects.select_for_update().select_related("location").get(pk=unit_code_id)
+        _check_operational_access(user, code.location)
+        if code.receipt_confirmed_at is not None:
+            raise ValidationError("This stock has already been counted in.")
+        if code.status == UnitCode.Status.CLOSED:
+            raise ValidationError("A closed unit code cannot be counted in.")
+        if counted > code.quantity_received:
+            raise ValidationError({
+                "counted_quantity": f"More than the {code.quantity_received} received. Request a stock adjustment instead.",
+            })
+
+        shortage = code.quantity_received - counted
+        if shortage:
+            code.quantity_remaining -= shortage
+            _record(code, Event.SHORTAGE, user, quantity_change=-shortage,
+                    reason=f"Shortage on receipt: counted {counted} of {code.quantity_received}")
+        code.counted_quantity = counted
+        code.receipt_confirmed_at = timezone.now()
+        code.receipt_confirmed_by = user
+        code.save()
+        _record(code, Event.RECEIPT_CONFIRMED, user, reason=notes or f"Counted {counted}")
+        _close_if_empty(code, user)
+    return code
+
+
+def request_adjustment(*, user, unit_code_id, quantity_change, reason):
+    _require(user, "request_stock_adjustment")
+    try:
+        change = int(quantity_change)
+    except (TypeError, ValueError):
+        raise ValidationError({"quantity_change": "Enter a whole number."})
+    if change == 0:
+        raise ValidationError({"quantity_change": "An adjustment cannot be zero."})
+    if not reason or not str(reason).strip():
+        raise ValidationError({"reason": "Explain why the stock is being adjusted."})
+
+    with transaction.atomic():
+        code = UnitCode.objects.select_for_update().select_related("location").get(pk=unit_code_id)
+        _check_operational_access(user, code.location)
+        if code.status == UnitCode.Status.CLOSED:
+            raise ValidationError("A closed unit code cannot be adjusted.")
+        if change < 0 and -change > code.available_quantity:
+            raise ValidationError({"quantity_change": f"Only {code.available_quantity} available to take off."})
+        return StockAdjustment.objects.create(
+            unit_code=code, quantity_change=change, reason=str(reason).strip(), requested_by=user,
+        )
+
+
+def decide_adjustment(*, user, adjustment_id, approve, notes=""):
+    _require(user, "approve_stock_adjustment")
+    with transaction.atomic():
+        adjustment = StockAdjustment.objects.select_for_update().get(pk=adjustment_id)
+        if adjustment.status != StockAdjustment.Status.PENDING:
+            raise ValidationError("This adjustment has already been decided.")
+        if adjustment.requested_by_id == user.pk:
+            raise PermissionDenied("The person who requested an adjustment cannot approve it.")
+
+        adjustment.decided_by = user
+        adjustment.decided_at = timezone.now()
+        adjustment.decision_notes = notes
+        if not approve:
+            adjustment.status = StockAdjustment.Status.REJECTED
+            adjustment.save()
+            return adjustment
+
+        code = UnitCode.objects.select_for_update().select_related("location").get(pk=adjustment.unit_code_id)
+        change = adjustment.quantity_change
+        if change < 0 and -change > code.available_quantity:
+            raise ValidationError(f"Only {code.available_quantity} available to take off now.")
+        code.quantity_remaining += change
+        if change > 0:
+            code.quantity_received += change
+        code.save()
+        _record(code, Event.ADJUSTMENT, user, quantity_change=change,
+                reference=f"ADJ-{str(adjustment.pk)[:8]}", reason=adjustment.reason)
+        adjustment.status = StockAdjustment.Status.APPROVED
+        adjustment.save()
+        _close_if_empty(code, user)
+    return adjustment
+
+
+def request_opening_stock(*, user, purchase_id, location_id, quantity, reason):
+    """Stock already on a shelf when a site starts using Bofik. Counted now, counts once approved."""
+    from apps.purchases.models import Purchase
+    from .models import OpeningStockRequest
+
+    _require(user, "request_stock_adjustment")
+    quantity = _positive_int(quantity, "quantity")
+    if not reason or not str(reason).strip():
+        raise ValidationError({"reason": "Describe where the opening count came from."})
+    try:
+        purchase = Purchase.objects.get(pk=purchase_id)
+    except (Purchase.DoesNotExist, ValueError, ValidationError):
+        raise ValidationError({"purchase_id": "The purchase this stock came from was not found."})
+    try:
+        location = OrganizationalLocation.objects.get(pk=location_id)
+    except (OrganizationalLocation.DoesNotExist, ValueError, ValidationError):
+        raise ValidationError({"location_id": "Location not found."})
+    _check_operational_access(user, location)
+    if quantity > purchase.quantity_unallocated:
+        raise ValidationError({"quantity": f"Only {purchase.quantity_unallocated} unallocated on {purchase.reference}."})
+    return OpeningStockRequest.objects.create(
+        purchase=purchase, location=location, quantity=quantity,
+        reason=str(reason).strip(), requested_by=user,
+    )
+
+
+def decide_opening_stock(*, user, request_id, approve, notes=""):
+    from apps.purchases.models import Purchase
+    from .models import OpeningStockRequest
+
+    _require(user, "approve_stock_adjustment")
+    with transaction.atomic():
+        opening = OpeningStockRequest.objects.select_for_update().get(pk=request_id)
+        if opening.status != OpeningStockRequest.Status.PENDING:
+            raise ValidationError("This opening stock request has already been decided.")
+        if opening.requested_by_id == user.pk:
+            raise PermissionDenied("The person who requested opening stock cannot approve it.")
+
+        opening.decided_by = user
+        opening.decided_at = timezone.now()
+        opening.decision_notes = notes
+        if not approve:
+            opening.status = OpeningStockRequest.Status.REJECTED
+            opening.save()
+            return opening
+
+        purchase = Purchase.objects.select_for_update().get(pk=opening.purchase_id)
+        if opening.quantity > purchase.quantity_unallocated:
+            raise ValidationError({"quantity": f"Only {purchase.quantity_unallocated} unallocated on {purchase.reference}."})
+        submission = _active_submission(purchase)
+        code = _issue_code(
+            user=opening.requested_by, purchase=purchase, submission=submission,
+            location=opening.location, quantity=opening.quantity,
+            origin=UnitCode.Origin.OPENING_STOCK, counted=opening.quantity,
+        )
+        opening.unit_code = code
+        opening.status = OpeningStockRequest.Status.APPROVED
+        opening.save()
+    return opening
+
+
+# ---------- Stage 5: site totals and the lists the screens need ----------
+
+def site_summary(user, location_id):
+    """Totals for one site. Only people who can see that site get numbers."""
+    from .models import OpeningStockRequest
+    from apps.payments.models import VirtualAccount  # noqa: F401  (keeps payment status meaningful)
+
+    _require(user, "view_unit_codes")
+    try:
+        location = OrganizationalLocation.objects.get(pk=location_id)
+    except (OrganizationalLocation.DoesNotExist, ValueError, ValidationError):
+        raise ValidationError({"location": "Location not found."})
+    if not (user.is_superuser or user_has_staff_permission(user, "unitcodes.view_all_unit_codes")):
+        if not user_can_access_location(user, location, allow_global_view=False):
+            raise PermissionDenied("You can only see totals for a site you are assigned to.")
+
+    codes = UnitCode.objects.filter(location=location)
+    open_codes = codes.filter(status=UnitCode.Status.OPEN)
+    totals = open_codes.aggregate(
+        on_hand=Sum("quantity_remaining"), reserved=Sum("quantity_reserved"),
+    )
+    orders = SalesOrder.objects.filter(location=location, status=SalesOrder.Status.PENDING)
+    return {
+        "location": {"id": str(location.pk), "code": location.code, "name": location.name},
+        "units_on_hand": totals["on_hand"] or 0,
+        "units_reserved": totals["reserved"] or 0,
+        "units_available": (totals["on_hand"] or 0) - (totals["reserved"] or 0),
+        "codes_open": open_codes.count(),
+        "codes_awaiting_count": codes.filter(
+            status=UnitCode.Status.OPEN, receipt_confirmed_at__isnull=True
+        ).count(),
+        "orders_awaiting_payment": orders.exclude(payment_status=SalesOrder.PaymentStatus.PAID).count(),
+        "orders_ready_to_release": orders.filter(payment_status=SalesOrder.PaymentStatus.PAID).count(),
+        "adjustments_pending": StockAdjustment.objects.filter(
+            unit_code__location=location, status=StockAdjustment.Status.PENDING
+        ).count(),
+        "opening_stock_pending": OpeningStockRequest.objects.filter(
+            location=location, status=OpeningStockRequest.Status.PENDING
+        ).count(),
+    }
+
+
+def awaiting_count(user):
+    _require(user, "confirm_receipt")
+    qs = UnitCode.objects.filter(status=UnitCode.Status.OPEN, receipt_confirmed_at__isnull=True)
+    if user.is_superuser or user_has_staff_permission(user, "unitcodes.view_all_unit_codes"):
+        return qs
+    return qs.filter(location__in=get_accessible_locations(user))
+
+
+def visible_adjustments(user):
+    if user.is_superuser or user_has_staff_permission(user, "unitcodes.view_all_unit_codes"):
+        return StockAdjustment.objects.select_related("unit_code")
+    _require(user, "view_unit_codes")
+    return StockAdjustment.objects.select_related("unit_code").filter(
+        unit_code__location__in=get_accessible_locations(user)
+    )
+
+
+def visible_opening_requests(user):
+    from .models import OpeningStockRequest
+    if user.is_superuser or user_has_staff_permission(user, "unitcodes.view_all_unit_codes"):
+        return OpeningStockRequest.objects.select_related("purchase", "location")
+    _require(user, "view_unit_codes")
+    return OpeningStockRequest.objects.select_related("purchase", "location").filter(
+        location__in=get_accessible_locations(user)
+    )

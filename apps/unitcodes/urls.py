@@ -1,0 +1,57 @@
+from django.urls import path
+
+from .views import (
+    CartAddLineView,
+    CartCheckoutView,
+    CartCreateView,
+    CartDetailView,
+    CartRemoveLineView,
+    SalesOrderCancelView,
+    SalesOrderListCreateView,
+    SalesOrderReleaseView,
+    UnitCodeApproveRestartView,
+    UnitCodeDetailView,
+    UnitCodeListCreateView,
+    UnitCodeLossView,
+    UnitCodeMoveView,
+    UnitCodePriceView,
+    UnitCodeRequestRestartView,
+    UnitCodeStopView,
+)
+
+from .views import (  # noqa: E402
+    AdjustmentDecideView,
+    AdjustmentListCreateView,
+    AwaitingCountView,
+    CountInView,
+    OpeningStockDecideView,
+    OpeningStockListCreateView,
+    SiteSummaryView,
+)
+
+urlpatterns = [
+    path("stock/awaiting-count/", AwaitingCountView.as_view(), name="awaiting-count"),
+    path("stock/site-summary/", SiteSummaryView.as_view(), name="site-summary"),
+    path("codes/<uuid:pk>/count/", CountInView.as_view(), name="unitcode-count"),
+    path("codes/<uuid:pk>/adjustments/", AdjustmentListCreateView.as_view(), name="unitcode-adjust"),
+    path("adjustments/", AdjustmentListCreateView.as_view(), name="adjustment-list"),
+    path("adjustments/<uuid:pk>/decide/", AdjustmentDecideView.as_view(), name="adjustment-decide"),
+    path("opening-stock/", OpeningStockListCreateView.as_view(), name="opening-stock-list-create"),
+    path("opening-stock/<uuid:pk>/decide/", OpeningStockDecideView.as_view(), name="opening-stock-decide"),
+    path("carts/", CartCreateView.as_view(), name="cart-create"),
+    path("carts/<uuid:pk>/", CartDetailView.as_view(), name="cart-detail"),
+    path("carts/<uuid:pk>/lines/", CartAddLineView.as_view(), name="cart-add-line"),
+    path("carts/<uuid:pk>/remove/", CartRemoveLineView.as_view(), name="cart-remove-line"),
+    path("carts/<uuid:pk>/checkout/", CartCheckoutView.as_view(), name="cart-checkout"),
+    path("codes/", UnitCodeListCreateView.as_view(), name="unitcode-list-create"),
+    path("codes/<uuid:pk>/", UnitCodeDetailView.as_view(), name="unitcode-detail"),
+    path("codes/<uuid:pk>/price/", UnitCodePriceView.as_view(), name="unitcode-price"),
+    path("codes/<uuid:pk>/stop/", UnitCodeStopView.as_view(), name="unitcode-stop"),
+    path("codes/<uuid:pk>/request-restart/", UnitCodeRequestRestartView.as_view(), name="unitcode-request-restart"),
+    path("codes/<uuid:pk>/approve-restart/", UnitCodeApproveRestartView.as_view(), name="unitcode-approve-restart"),
+    path("codes/<uuid:pk>/move/", UnitCodeMoveView.as_view(), name="unitcode-move"),
+    path("codes/<uuid:pk>/loss/", UnitCodeLossView.as_view(), name="unitcode-loss"),
+    path("sales-orders/", SalesOrderListCreateView.as_view(), name="salesorder-list-create"),
+    path("sales-orders/<str:reference>/release/", SalesOrderReleaseView.as_view(), name="salesorder-release"),
+    path("sales-orders/<str:reference>/cancel/", SalesOrderCancelView.as_view(), name="salesorder-cancel"),
+]
