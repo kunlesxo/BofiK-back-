@@ -1,8 +1,11 @@
+from datetime import date
+
 from django.core.exceptions import (
     ObjectDoesNotExist,
     PermissionDenied as DjangoPermissionDenied,
     ValidationError as DjangoValidationError,
 )
+from django.utils.dateparse import parse_datetime
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -301,6 +304,58 @@ class SiteSummaryView(APIView):
             return Response({"detail": "Choose a location."}, status=400)
         try:
             return Response(services.site_summary(request.user, location))
+        except (DjangoPermissionDenied, DjangoValidationError, ObjectDoesNotExist) as exc:
+            return _error(exc)
+
+
+class ActivityFeedView(APIView):
+    """Unit code events, newest first. Pass `since` to fetch only what happened after a moment."""
+
+    permission_classes = [ActiveStaffPermission]
+
+    def get(self, request):
+        since = None
+        raw_since = request.query_params.get("since")
+        if raw_since:
+            since = parse_datetime(raw_since)
+            if since is None:
+                return Response(
+                    {"detail": "since must be an ISO 8601 date and time."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+        try:
+            return Response(services.activity_feed(
+                request.user,
+                location_id=request.query_params.get("location") or None,
+                since=since,
+                limit=request.query_params.get("limit"),
+            ))
+        except (DjangoPermissionDenied, DjangoValidationError, ObjectDoesNotExist) as exc:
+            return _error(exc)
+
+
+class DailySalesReportView(APIView):
+    """Every unit released on one day (default today), with totals by branch and product."""
+
+    permission_classes = [ActiveStaffPermission]
+
+    def get(self, request):
+        day = None
+        raw_day = request.query_params.get("date")
+        if raw_day:
+            try:
+                day = date.fromisoformat(raw_day)
+            except ValueError:
+                return Response(
+                    {"detail": "date must be YYYY-MM-DD."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+        try:
+            return Response(services.daily_sales_report(
+                request.user,
+                day=day,
+                location_id=request.query_params.get("location") or None,
+            ))
         except (DjangoPermissionDenied, DjangoValidationError, ObjectDoesNotExist) as exc:
             return _error(exc)
 

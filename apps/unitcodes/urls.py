@@ -20,10 +20,12 @@ from .views import (
 )
 
 from .views import (  # noqa: E402
+    ActivityFeedView,
     AdjustmentDecideView,
     AdjustmentListCreateView,
     AwaitingCountView,
     CountInView,
+    DailySalesReportView,
     OpeningStockDecideView,
     OpeningStockListCreateView,
     SiteSummaryView,
@@ -32,6 +34,8 @@ from .views import (  # noqa: E402
 urlpatterns = [
     path("stock/awaiting-count/", AwaitingCountView.as_view(), name="awaiting-count"),
     path("stock/site-summary/", SiteSummaryView.as_view(), name="site-summary"),
+    path("activity/", ActivityFeedView.as_view(), name="activity-feed"),
+    path("reports/daily-sales/", DailySalesReportView.as_view(), name="daily-sales-report"),
     path("codes/<uuid:pk>/count/", CountInView.as_view(), name="unitcode-count"),
     path("codes/<uuid:pk>/adjustments/", AdjustmentListCreateView.as_view(), name="unitcode-adjust"),
     path("adjustments/", AdjustmentListCreateView.as_view(), name="adjustment-list"),

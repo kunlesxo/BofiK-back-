@@ -868,6 +868,113 @@ def awaiting_count(user):
     return qs.filter(location__in=get_accessible_locations(user))
 
 
+def _network_viewer(user):
+    """Executives and superusers see every branch; everyone else sees their own."""
+    return user.is_superuser or user_has_staff_permission(user, "unitcodes.view_all_unit_codes")
+
+
+def _bounded_limit(value, default=100, maximum=500):
+    if value in (None, ""):
+        return default
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        raise ValidationError({"limit": "limit must be a whole number."})
+    return max(1, min(number, maximum))
+
+
+def _event_row(event):
+    code = event.unit_code
+    return {
+        "id": str(event.pk),
+        "created_at": event.created_at.isoformat(),
+        "event_type": event.event_type,
+        "event_label": event.get_event_type_display(),
+        "quantity_change": event.quantity_change,
+        "remaining_after": event.remaining_after,
+        "reference": event.reference,
+        "reason": event.reason,
+        "actor": event.actor.email,
+        "unit_code": {"id": str(code.pk), "code": code.code, "product": code.product.name},
+        "location": {"id": str(code.location_id), "code": code.location.code, "name": code.location.name},
+    }
+
+
+def activity_feed(user, *, location_id=None, since=None, limit=None):
+    """Newest unit code events the user can see, optionally only those after `since`."""
+    if _network_viewer(user):
+        qs = UnitCodeEvent.objects.all()
+    else:
+        _require(user, "view_unit_codes")
+        qs = UnitCodeEvent.objects.filter(unit_code__location__in=get_accessible_locations(user))
+    qs = qs.select_related("unit_code", "unit_code__product", "unit_code__location", "actor")
+    if location_id:
+        qs = qs.filter(unit_code__location_id=location_id)
+    if since:
+        qs = qs.filter(created_at__gt=since)
+    return [_event_row(event) for event in qs.order_by("-created_at", "-pk")[:_bounded_limit(limit)]]
+
+
+def daily_sales_report(user, *, day=None, location_id=None):
+    """Every unit released on one day, with totals by branch and by product."""
+    day = day or timezone.localdate()
+    if _network_viewer(user):
+        lines = SalesOrderLine.objects.all()
+    else:
+        _require(user, "view_unit_codes")
+        lines = SalesOrderLine.objects.filter(order__location__in=get_accessible_locations(user))
+    lines = lines.filter(order__status=SalesOrder.Status.RELEASED, order__released_at__date=day)
+    if location_id:
+        lines = lines.filter(order__location_id=location_id)
+
+    rows = list(
+        lines.select_related(
+            "order", "order__location", "order__released_by", "unit_code", "unit_code__product"
+        ).order_by("order__released_at", "pk")
+    )
+
+    sales, branches, products = [], {}, {}
+    for line in rows:
+        order, code = line.order, line.unit_code
+        sales.append({
+            "released_at": order.released_at.isoformat(),
+            "reference": order.reference,
+            "customer": order.customer_name,
+            "location": {"code": order.location.code, "name": order.location.name},
+            "unit_code": code.code,
+            "unit_code_id": str(code.pk),
+            "product": code.product.name,
+            "quantity": line.quantity,
+            "unit_price": str(line.unit_price),
+            "line_total": str(line.line_total),
+            "released_by": order.released_by.email if order.released_by_id else None,
+        })
+        branch = branches.setdefault(order.location.code, {
+            "code": order.location.code, "name": order.location.name,
+            "units": 0, "value": Decimal("0.00"),
+        })
+        branch["units"] += line.quantity
+        branch["value"] += line.line_total
+        product = products.setdefault(code.product.name, {
+            "product": code.product.name, "units": 0, "value": Decimal("0.00"),
+        })
+        product["units"] += line.quantity
+        product["value"] += line.line_total
+
+    def money(row):
+        return {**row, "value": str(row["value"])}
+
+    total_units = sum(b["units"] for b in branches.values())
+    total_value = sum((b["value"] for b in branches.values()), Decimal("0.00"))
+    return {
+        "date": day.isoformat(),
+        "totals": {"units": total_units, "value": str(total_value)},
+        "by_branch": [money(b) for b in sorted(branches.values(), key=lambda b: b["code"])],
+        "by_product": [money(p) for p in sorted(products.values(), key=lambda p: p["product"])],
+        "sales": sales,
+    }
+
+
 def visible_adjustments(user):
     if user.is_superuser or user_has_staff_permission(user, "unitcodes.view_all_unit_codes"):
         return StockAdjustment.objects.select_related("unit_code")

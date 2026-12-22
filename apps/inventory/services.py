@@ -442,7 +442,7 @@ def dispatch_transfer(
 
     try:
         transfer = (
-            InventoryTransfer.objects.select_for_update()
+            InventoryTransfer.objects.select_for_update(of=("self",))
             .select_related(
                 "transaction",
                 "transaction__source_location",
@@ -639,7 +639,7 @@ def receive_transfer(
 
     try:
         dispatch = (
-            InventoryTransferDispatch.objects.select_for_update()
+            InventoryTransferDispatch.objects.select_for_update(of=("self",))
             .select_related(
                 "transfer",
                 "transfer__transaction",
