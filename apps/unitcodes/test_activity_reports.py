@@ -43,6 +43,34 @@ class ActivityFeedTests(UnitCodeBase):
     def test_limit_caps_the_number_of_rows(self):
         self.assertLessEqual(len(services.activity_feed(self.gm_user, limit=2)), 2)
 
+    def test_since_pages_a_burst_in_order_without_gaps(self):
+        cutoff = timezone.now()
+        # Write the events directly: this test is about paging, not role permissions.
+        for price in range(10, 17):
+            services._record(
+                self.code_a,
+                UnitCodeEvent.EventType.PRICE_CHANGED,
+                self.gm_user,
+                old=str(price - 1),
+                new=str(price),
+            )
+        expected = list(
+            UnitCodeEvent.objects.filter(created_at__gt=cutoff)
+            .order_by("created_at", "pk")
+            .values_list("pk", flat=True)
+        )
+        self.assertGreater(len(expected), 2)
+
+        seen, cursor = [], cutoff
+        while True:
+            batch = services.activity_feed(self.gm_user, since=cursor, limit=2)
+            if not batch:
+                break
+            seen.extend(reversed(batch))
+            cursor = UnitCodeEvent.objects.get(pk=batch[0]["id"]).created_at
+
+        self.assertEqual([int(row["id"]) for row in seen], expected)
+
     def test_location_filter_narrows_to_one_branch(self):
         rows = services.activity_feed(self.gm_user, location_id=self.branch_b.pk)
         self.assertTrue(rows)

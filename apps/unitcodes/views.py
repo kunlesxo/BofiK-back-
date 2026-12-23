@@ -309,7 +309,7 @@ class SiteSummaryView(APIView):
 
 
 class ActivityFeedView(APIView):
-    """Unit code events, newest first. Pass `since` to fetch only what happened after a moment."""
+    """Unit code events, newest first. Pass `since` to fetch the oldest events after that moment, so polling with the newest returned timestamp reads a busy stretch in order."""
 
     permission_classes = [ActiveStaffPermission]
 

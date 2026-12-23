@@ -901,7 +901,12 @@ def _event_row(event):
 
 
 def activity_feed(user, *, location_id=None, since=None, limit=None):
-    """Newest unit code events the user can see, optionally only those after `since`."""
+    """Unit code events the user can see, newest first.
+
+    Without `since`, returns the newest `limit` events. With `since`, returns the
+    oldest `limit` events after that moment, so a caller that moves its cursor to
+    the newest row it received reads a busy stretch in order with no gaps.
+    """
     if _network_viewer(user):
         qs = UnitCodeEvent.objects.all()
     else:
@@ -910,9 +915,12 @@ def activity_feed(user, *, location_id=None, since=None, limit=None):
     qs = qs.select_related("unit_code", "unit_code__product", "unit_code__location", "actor")
     if location_id:
         qs = qs.filter(unit_code__location_id=location_id)
+    bound = _bounded_limit(limit)
     if since:
-        qs = qs.filter(created_at__gt=since)
-    return [_event_row(event) for event in qs.order_by("-created_at", "-pk")[:_bounded_limit(limit)]]
+        batch = list(qs.filter(created_at__gt=since).order_by("created_at", "pk")[:bound])
+        batch.reverse()
+        return [_event_row(event) for event in batch]
+    return [_event_row(event) for event in qs.order_by("-created_at", "-pk")[:bound]]
 
 
 def daily_sales_report(user, *, day=None, location_id=None):
