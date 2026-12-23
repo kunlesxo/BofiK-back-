@@ -130,7 +130,7 @@ SPECTACULAR_SETTINGS = {
 }
 
 # Vite picks the next free port when 5173 is busy, so allow a small range.
-# Override with CORS_ALLOWED_ORIGINS="http://localhost:5173,http://localhost:5174" in .env.
+# Dev Tunnel origins (*.devtunnels.ms) are added in config/settings/development.py.
 # ------------------------------------------------------------
 # CORS CONFIGURATION
 # ------------------------------------------------------------
@@ -140,8 +140,6 @@ CORS_ALLOWED_ORIGINS = [
     "http://localhost:5174",
     "http://127.0.0.1:5173",
     "http://127.0.0.1:5174",
-
-    "https://wlzp0fgv-5173.uks1.devtunnels.ms",
 ]
 
 CORS_ALLOW_CREDENTIALS = True
@@ -150,7 +148,6 @@ CSRF_TRUSTED_ORIGINS = [
     "http://localhost:5173",
     "http://localhost:5174",
     "http://127.0.0.1:5173",
-    "https://wlzp0fgv-5173.uks1.devtunnels.ms",
 ]
 from datetime import timedelta
 
