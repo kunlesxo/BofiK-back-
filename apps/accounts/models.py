@@ -1,8 +1,9 @@
 
 import uuid
 
-from django.contrib.auth.models import AbstractUser, BaseUserManager
+from django.contrib.auth.models import AbstractUser, BaseUserManager, Group
 from django.db import models
+from django.db.models import Q
 
 
 class UserManager(BaseUserManager):
@@ -85,6 +86,12 @@ class CustomerProfile(models.Model):
     state = models.CharField(max_length=100, blank=True)
     country = models.CharField(max_length=100, default="Nigeria")
 
+    photo = models.ImageField(
+        upload_to="profiles/customers/",
+        blank=True,
+        null=True,
+    )
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -128,6 +135,12 @@ class StaffProfile(models.Model):
     )
 
     date_joined = models.DateField()
+
+    photo = models.ImageField(
+        upload_to="profiles/staff/",
+        blank=True,
+        null=True,
+    )
 
     created_by = models.ForeignKey(
         User,
@@ -224,6 +237,77 @@ class StaffAuditLog(models.Model):
 
     def __str__(self):
         return f"{self.action} - {self.staff.employee_number}"
+
+
+class StaffInvitation(models.Model):
+    """
+    One-time sign-up code for a new staff member.
+    The code is shown once, when created. Only its hash is stored.
+    """
+
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Pending"
+        ACCEPTED = "ACCEPTED", "Accepted"
+        REVOKED = "REVOKED", "Revoked"
+        EXPIRED = "EXPIRED", "Expired"
+
+    id = models.UUIDField(
+        primary_key=True,
+        default=uuid.uuid4,
+        editable=False,
+    )
+
+    email = models.EmailField(db_index=True)
+
+    role = models.ForeignKey(
+        Group,
+        on_delete=models.PROTECT,
+        related_name="staff_invitations",
+    )
+
+    token_hash = models.CharField(max_length=64, unique=True)
+
+    status = models.CharField(
+        max_length=10,
+        choices=Status.choices,
+        default=Status.PENDING,
+        db_index=True,
+    )
+
+    expires_at = models.DateTimeField()
+
+    created_by = models.ForeignKey(
+        User,
+        on_delete=models.PROTECT,
+        related_name="staff_invitations_created",
+    )
+
+    accepted_user = models.OneToOneField(
+        User,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="accepted_staff_invitation",
+    )
+
+    accepted_at = models.DateTimeField(null=True, blank=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["email"],
+                condition=Q(status="PENDING"),
+                name="unique_pending_staff_invitation_per_email",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Staff invitation for {self.email} ({self.status})"
 from .director_auth.models import (
     DirectorBootstrap,
     DirectorInvitation,

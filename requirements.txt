@@ -5,3 +5,4 @@ django-environ==0.14.0
 django-cors-headers==4.9.0
 drf-spectacular==0.30.0
 psycopg[binary]==3.3.9
+pillow==13.0.0
