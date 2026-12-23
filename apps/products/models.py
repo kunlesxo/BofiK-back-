@@ -13,6 +13,12 @@ class Brand(models.Model):
     description = models.TextField(blank=True)
     is_active = models.BooleanField(default=True)
 
+    logo = models.ImageField(
+        upload_to="brands/",
+        blank=True,
+        null=True,
+    )
+
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -115,6 +121,12 @@ class Product(models.Model):
         null=True,
         blank=True,
         related_name="products",
+    )
+
+    image = models.ImageField(
+        upload_to="products/",
+        blank=True,
+        null=True,
     )
 
     sku = models.CharField(

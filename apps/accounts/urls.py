@@ -15,6 +15,13 @@ from .director_views import (
     DirectorInvitationRevokeView,
     DirectorInvitationVerifyView,
 )
+from .staff_invitations import (
+    StaffInvitationAcceptView,
+    StaffInvitationListCreateView,
+    StaffInvitationRevokeView,
+    StaffInvitationVerifyView,
+)
+
 from .views import (
     CustomerRegistrationView,
     CustomerProfileView,
@@ -99,6 +106,28 @@ urlpatterns = [
         DirectorInvitationRevokeView.as_view(),
         name="director-invitation-revoke",
     ),
+    # Staff one-time sign-up codes
+    path(
+        "staff/invitations/",
+        StaffInvitationListCreateView.as_view(),
+        name="staff-invitation-list-create",
+    ),
+    path(
+        "staff/invitations/verify/",
+        StaffInvitationVerifyView.as_view(),
+        name="staff-invitation-verify",
+    ),
+    path(
+        "staff/invitations/accept/",
+        StaffInvitationAcceptView.as_view(),
+        name="staff-invitation-accept",
+    ),
+    path(
+        "staff/invitations/<uuid:invitation_id>/revoke/",
+        StaffInvitationRevokeView.as_view(),
+        name="staff-invitation-revoke",
+    ),
+
     # Authentication
     path(
         "token/",

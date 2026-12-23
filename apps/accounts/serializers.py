@@ -110,6 +110,7 @@ class CustomerProfileSerializer(serializers.ModelSerializer):
             "city",
             "state",
             "country",
+            "photo",
             "created_at",
         )
         read_only_fields = ("id", "created_at")
@@ -139,6 +140,11 @@ class StaffCreateSerializer(serializers.Serializer):
     date_joined = serializers.DateField(
         required=False,
         default=timezone.localdate,
+    )
+
+    photo = serializers.ImageField(
+        required=False,
+        allow_null=True,
     )
 
     def validate_email(self, value):
@@ -192,6 +198,7 @@ class StaffCreateSerializer(serializers.Serializer):
         password = validated_data.pop("password")
         employee_number = validated_data.pop("employee_number")
         date_joined = validated_data.pop("date_joined")
+        photo = validated_data.pop("photo", None)
 
         if not validated_data.get("phone_number"):
             validated_data["phone_number"] = None
@@ -210,6 +217,7 @@ class StaffCreateSerializer(serializers.Serializer):
             job_title=role_config["job_title"],
             date_joined=date_joined,
             created_by=request.user,
+            photo=photo,
         )
 
         user.groups.add(group)
@@ -265,6 +273,7 @@ class StaffManagementSerializer(serializers.ModelSerializer):
             "date_joined",
             "primary_role",
             "roles",
+            "photo",
             "created_at",
         )
         read_only_fields = fields
