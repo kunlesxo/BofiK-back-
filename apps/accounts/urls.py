@@ -9,6 +9,13 @@ from apps.accounts.auth_views import (
 
 from rest_framework_simplejwt.views import TokenRefreshView
 
+from .staff_invitations import (
+    StaffInvitationAcceptView,
+    StaffInvitationListCreateView,
+    StaffInvitationRevokeView,
+    StaffInvitationVerifyView,
+)
+
 from .views import (
     CustomerRegistrationView,
     CustomerProfileView,
@@ -70,6 +77,28 @@ urlpatterns = [
         "staff/<uuid:staff_id>/audit/",
         StaffAuditHistoryView.as_view(),
         name="staff-audit-history",
+    ),
+
+    # Staff one-time sign-up codes
+    path(
+        "staff/invitations/",
+        StaffInvitationListCreateView.as_view(),
+        name="staff-invitation-list-create",
+    ),
+    path(
+        "staff/invitations/verify/",
+        StaffInvitationVerifyView.as_view(),
+        name="staff-invitation-verify",
+    ),
+    path(
+        "staff/invitations/accept/",
+        StaffInvitationAcceptView.as_view(),
+        name="staff-invitation-accept",
+    ),
+    path(
+        "staff/invitations/<uuid:invitation_id>/revoke/",
+        StaffInvitationRevokeView.as_view(),
+        name="staff-invitation-revoke",
     ),
 
     # Authentication
