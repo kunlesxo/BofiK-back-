@@ -924,28 +924,37 @@ def activity_feed(user, *, location_id=None, since=None, limit=None):
 
 
 def daily_sales_report(user, *, day=None, location_id=None):
-    """Every unit released on one day, with totals by branch and by product."""
+    """Every unit sold on one day, with totals by branch and by product.
+
+    A sale counts on the day its order was paid, whether or not the goods have
+    been released yet. Unpaid and cancelled orders are left out.
+    """
     day = day or timezone.localdate()
     if _network_viewer(user):
         lines = SalesOrderLine.objects.all()
     else:
         _require(user, "view_unit_codes")
         lines = SalesOrderLine.objects.filter(order__location__in=get_accessible_locations(user))
-    lines = lines.filter(order__status=SalesOrder.Status.RELEASED, order__released_at__date=day)
+    lines = lines.filter(
+        order__payment_status=SalesOrder.PaymentStatus.PAID,
+        order__paid_at__date=day,
+    ).exclude(order__status=SalesOrder.Status.CANCELLED)
     if location_id:
         lines = lines.filter(order__location_id=location_id)
 
     rows = list(
         lines.select_related(
             "order", "order__location", "order__released_by", "unit_code", "unit_code__product"
-        ).order_by("order__released_at", "pk")
+        ).order_by("order__paid_at", "pk")
     )
 
     sales, branches, products = [], {}, {}
     for line in rows:
         order, code = line.order, line.unit_code
         sales.append({
-            "released_at": order.released_at.isoformat(),
+            "sold_at": order.paid_at.isoformat(),
+            "status": order.status,
+            "released_at": order.released_at.isoformat() if order.released_at else None,
             "reference": order.reference,
             "customer": order.customer_name,
             "location": {"code": order.location.code, "name": order.location.name},

@@ -335,7 +335,7 @@ class ActivityFeedView(APIView):
 
 
 class DailySalesReportView(APIView):
-    """Every unit released on one day (default today), with totals by branch and product."""
+    """Every unit sold on one day (default today), counted on the day its order was paid, with totals by branch and product."""
 
     permission_classes = [ActiveStaffPermission]
 

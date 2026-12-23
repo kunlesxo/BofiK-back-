@@ -103,6 +103,29 @@ class DailySalesReportTests(UnitCodeBase):
         self.order_unpaid(self.code_a, 4)
         self.assertEqual(services.daily_sales_report(self.gm_user)["sales"], [])
 
+    def test_paid_but_unreleased_orders_count_on_the_day_they_were_paid(self):
+        order = self.order(self.code_a, 3)
+
+        report = services.daily_sales_report(self.gm_user)
+
+        self.assertEqual(report["totals"]["units"], 3)
+        self.assertEqual(report["totals"]["value"], str(order.total_amount))
+        sale = report["sales"][0]
+        self.assertEqual(sale["status"], SalesOrder.Status.PENDING)
+        self.assertIsNone(sale["released_at"])
+        self.assertIsNone(sale["released_by"])
+
+    def test_a_sale_counts_on_its_payment_day_not_its_release_day(self):
+        order = self.order(self.code_a, 2)
+        yesterday = timezone.now() - timedelta(days=1)
+        SalesOrder.objects.filter(pk=order.pk).update(paid_at=yesterday)
+        services.release_sales_order(user=self.stock_a, reference=order.reference)
+
+        self.assertEqual(services.daily_sales_report(self.gm_user)["sales"], [])
+        yesterday_report = services.daily_sales_report(self.gm_user, day=timezone.localdate(yesterday))
+        self.assertEqual(yesterday_report["totals"]["units"], 2)
+        self.assertEqual(yesterday_report["sales"][0]["status"], SalesOrder.Status.RELEASED)
+
     def test_branch_staff_only_see_their_own_branch(self):
         order = self.order(self.code_a, 2)
         services.release_sales_order(user=self.stock_a, reference=order.reference)
