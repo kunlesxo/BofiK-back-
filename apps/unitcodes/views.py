@@ -205,6 +205,21 @@ class SalesOrderCancelView(APIView):
         return Response(SalesOrderSerializer(order).data)
 
 
+class SalesOrderConfirmPaymentView(APIView):
+    permission_classes = [ActiveStaffPermission]
+
+    def post(self, request, reference):
+        try:
+            order = services.confirm_sales_payment(
+                user=request.user,
+                reference=reference,
+                confirmation_code=request.data.get("confirmation_code", ""),
+            )
+        except (DjangoPermissionDenied, DjangoValidationError, ObjectDoesNotExist) as exc:
+            return _error(exc)
+        return Response(SalesOrderSerializer(order).data)
+
+
 class CartCreateView(APIView):
     permission_classes = [ActiveStaffPermission]
 
