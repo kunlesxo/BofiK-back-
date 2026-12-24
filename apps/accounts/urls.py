@@ -33,6 +33,8 @@ from .views import (
     StaffAuditHistoryView,
 )
 
+from .presence import MyPhotoView, StaffOnlineView
+
 urlpatterns = [
     # Customer account
     path(
@@ -47,6 +49,8 @@ urlpatterns = [
     ),
 
     # Authenticated staff profile
+    path("staff/online/", StaffOnlineView.as_view(), name="staff-online"),
+    path("staff/me/photo/", MyPhotoView.as_view(), name="staff-my-photo"),
     path(
         "staff/me/",
         StaffMeView.as_view(),
