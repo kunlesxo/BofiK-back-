@@ -234,6 +234,7 @@ class UnitCodeRecordSerializer(serializers.ModelSerializer):
     source_code = serializers.SerializerMethodField()
     sent_on = serializers.SerializerMethodField()
     sales = serializers.SerializerMethodField()
+    transactions = serializers.SerializerMethodField()
     adjustments = serializers.SerializerMethodField()
     events = serializers.SerializerMethodField()
     available_quantity = serializers.IntegerField(read_only=True)
@@ -245,7 +246,7 @@ class UnitCodeRecordSerializer(serializers.ModelSerializer):
             "quantity_received", "quantity_remaining", "quantity_reserved", "available_quantity",
             "price", "cost_per_unit", "total_cost", "received_on", "created_at", "closed_at",
             "purchase", "price_submission", "count", "source_code", "sent_on",
-            "sales", "adjustments", "events", "stop_reason",
+            "sales", "transactions", "adjustments", "events", "stop_reason",
         ]
 
     def get_product(self, obj):
@@ -312,6 +313,29 @@ class UnitCodeRecordSerializer(serializers.ModelSerializer):
                 "released_at": line.order.released_at,
             }
             for line in obj.sale_lines.select_related("order").all()
+        ]
+
+    def get_transactions(self, obj):
+        """Matched payments on every order that drew from this code, newest first."""
+        from apps.payments.models import Payment
+
+        payments = (
+            Payment.objects.filter(status=Payment.Status.MATCHED, order__lines__unit_code=obj)
+            .select_related("order", "matched_by")
+            .distinct()
+            .order_by("-received_at")
+        )
+        return [
+            {
+                "reference": p.provider_reference,
+                "order": p.order.reference,
+                "customer": p.order.customer_name,
+                "amount": str(p.amount),
+                "received_at": p.received_at,
+                "source": "dev_confirmation" if (p.raw or {}).get("source") == "dev_confirmation" else "bank",
+                "matched_by": p.matched_by.email if p.matched_by_id else None,
+            }
+            for p in payments
         ]
 
     def get_adjustments(self, obj):

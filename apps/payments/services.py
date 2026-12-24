@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+import uuid
 from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
@@ -192,6 +193,41 @@ def match_payment(*, user, payment_id, sales_order_reference):
         payment.save()
         _credit_order(order, payment.amount)
     return payment
+
+
+def record_dev_confirmation(*, user, order):
+    """Credit the unpaid balance of an order as one matched payment.
+
+    Used while the bank provider is not live. The dev confirmation writes the same
+    Payment row a bank credit would, so reports and reconciliation read both alike.
+    The caller checks permission, the confirmation code and the order's state.
+    """
+    balance = order.total_amount - order.amount_paid
+    if balance <= 0:
+        return order
+    payment = Payment.objects.create(
+        provider_reference=f"DEV-{order.reference}-{uuid.uuid4().hex[:10].upper()}",
+        amount=balance,
+        status=Payment.Status.MATCHED,
+        order=order,
+        matched_by=user,
+        raw={"source": "dev_confirmation", "confirmed_by": str(user.pk)},
+    )
+    _credit_order(order, payment.amount)
+    if order.payment_status == SalesOrder.PaymentStatus.PAID:
+        notify_location_group(
+            order.location,
+            "Stock Officer",
+            event_type="order_paid_ready_for_release",
+            category=Notification.Category.INVENTORY,
+            title="Payment confirmed: ready to release",
+            message=f"{order.reference} for {order.customer_name} is paid. Release the goods.",
+            severity=Notification.Severity.IMPORTANT,
+            object_type="sales_order",
+            object_id=str(order.pk),
+            metadata={"reference": order.reference},
+        )
+    return order
 
 
 def reconcile(*, user, run_date, statement_lines):

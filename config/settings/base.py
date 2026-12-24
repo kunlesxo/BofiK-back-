@@ -198,6 +198,11 @@ DEFAULT_FROM_EMAIL = env(
 PAYMENT_PROVIDER = env("PAYMENT_PROVIDER", default="sandbox")
 PAYMENT_WEBHOOK_SECRET = env("PAYMENT_WEBHOOK_SECRET", default="")
 
+# Dev-mode sales confirmation: a sales officer confirms a paid sale with this code
+# until the bank provider is live. It is off unless set. The fallback applies only
+# when DEBUG is on, so production stays closed unless the variable is set explicitly.
+SALES_CONFIRM_DEV_CODE = env("SALES_CONFIRM_DEV_CODE", default="200110" if DEBUG else "")
+
 # Procurement rules. A purchase order above the limit needs a second person to approve it.
 # Invoice tolerances: quantity must match goods received within this share; price within this share.
 PROCUREMENT_APPROVAL_LIMIT = env.float("PROCUREMENT_APPROVAL_LIMIT", default=5000000.0)

@@ -7,6 +7,7 @@ import secrets
 import uuid
 from decimal import Decimal
 
+from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Sum
 from django.db import transaction
@@ -514,6 +515,31 @@ def cancel_sales_order(*, user, reference, reason):
         order.save()
         from apps.payments.models import VirtualAccount
         VirtualAccount.objects.filter(order=order).update(status=VirtualAccount.Status.CLOSED)
+    return order
+
+
+def confirm_sales_payment(*, user, reference, confirmation_code):
+    """Sales officer confirms a successful transaction with the dev confirmation code.
+
+    Stands in for a verified bank credit while the provider is not live. The code
+    comes from SALES_CONFIRM_DEV_CODE; with no code set, the step is switched off.
+    """
+    _require(user, "create_sales_order")
+    expected = str(getattr(settings, "SALES_CONFIRM_DEV_CODE", "") or "")
+    if not expected:
+        raise PermissionDenied("Sales confirmation is not enabled on this server.")
+    given = str(confirmation_code or "").strip()
+    if not secrets.compare_digest(given.encode(), expected.encode()):
+        raise ValidationError({"confirmation_code": "The confirmation code is not correct."})
+
+    from apps.payments.services import record_dev_confirmation  # local import: payments reads this app's models
+
+    with transaction.atomic():
+        order = SalesOrder.objects.select_for_update().select_related("location").get(reference=reference)
+        _check_operational_access(user, order.location)
+        if order.status != SalesOrder.Status.PENDING:
+            raise ValidationError("This order has already been released or cancelled.")
+        record_dev_confirmation(user=user, order=order)
     return order
 
 
