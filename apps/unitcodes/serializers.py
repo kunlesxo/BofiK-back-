@@ -129,6 +129,7 @@ class SalesOrderSerializer(serializers.ModelSerializer):
 class CartCreateSerializer(serializers.Serializer):
     location_id = serializers.UUIDField()
     customer_name = serializers.CharField(max_length=255)
+    channel = serializers.ChoiceField(choices=["WALK_IN", "ONLINE", "CREDIT"], required=False)
 
 
 class CartLineSerializer(serializers.Serializer):

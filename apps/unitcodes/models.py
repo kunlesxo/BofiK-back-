@@ -202,6 +202,12 @@ class UnitCodeEvent(models.Model):
         raise RuntimeError("Unit code events cannot be deleted.")
 
 
+class SalesChannel(models.TextChoices):
+    WALK_IN = "WALK_IN", "Walk-in"
+    ONLINE = "ONLINE", "Online"
+    CREDIT = "CREDIT", "Credit"
+
+
 class SalesOrder(models.Model):
     class Status(models.TextChoices):
         PENDING = "PENDING", "Awaiting release"
@@ -220,6 +226,8 @@ class SalesOrder(models.Model):
         related_name="sales_orders",
     )
     customer_name = models.CharField(max_length=255)
+    # Blank means the sale was made before channels were recorded.
+    channel = models.CharField(max_length=10, choices=SalesChannel.choices, blank=True)
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
     total_amount = models.DecimalField(max_digits=14, decimal_places=2)
     created_by = models.ForeignKey(
@@ -293,6 +301,8 @@ class SalesCart(models.Model):
         "locations.OrganizationalLocation", on_delete=models.PROTECT, related_name="sales_carts"
     )
     customer_name = models.CharField(max_length=255)
+    # Blank means the sale was made before channels were recorded.
+    channel = models.CharField(max_length=10, choices=SalesChannel.choices, blank=True)
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.OPEN)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_carts"

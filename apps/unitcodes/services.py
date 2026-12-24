@@ -546,7 +546,7 @@ def _cart_for_operator(user, cart_id, *, lock=False):
     return cart
 
 
-def open_cart(*, user, location_id, customer_name):
+def open_cart(*, user, location_id, customer_name, channel="WALK_IN"):
     _require(user, "create_sales_order")
     if not customer_name or not str(customer_name).strip():
         raise ValidationError({"customer_name": "Customer name is required."})
@@ -556,7 +556,8 @@ def open_cart(*, user, location_id, customer_name):
         raise ValidationError({"location_id": "Location not found."})
     _check_operational_access(user, location)
     return SalesCart.objects.create(
-        location=location, customer_name=str(customer_name).strip(), created_by=user
+        location=location, customer_name=str(customer_name).strip(), created_by=user,
+        channel=channel,
     )
 
 
@@ -617,6 +618,7 @@ def cart_summary(user, cart_id):
         "status": cart.status,
         "location": cart.location.code,
         "customer_name": cart.customer_name,
+        "channel": cart.channel,
         "lines": lines,
         "total_amount": str(total),
     }
@@ -639,6 +641,8 @@ def checkout_cart(*, user, cart_id):
             customer_name=cart.customer_name,
             lines=[{"unit_code_id": str(line.unit_code_id), "quantity": line.quantity} for line in lines],
         )
+        order.channel = cart.channel
+        order.save(update_fields=["channel"])
         issue_virtual_account(order)
         notify_location_group(
             cart.location,
@@ -948,7 +952,7 @@ def daily_sales_report(user, *, day=None, location_id=None):
         ).order_by("order__paid_at", "pk")
     )
 
-    sales, branches, products = [], {}, {}
+    sales, branches, products, channels = [], {}, {}, {}
     for line in rows:
         order, code = line.order, line.unit_code
         sales.append({
@@ -966,6 +970,11 @@ def daily_sales_report(user, *, day=None, location_id=None):
             "line_total": str(line.line_total),
             "released_by": order.released_by.email if order.released_by_id else None,
         })
+        channel = channels.setdefault(order.channel, {
+            "channel": order.channel, "units": 0, "value": Decimal("0.00"),
+        })
+        channel["units"] += line.quantity
+        channel["value"] += line.line_total
         branch = branches.setdefault(order.location.code, {
             "code": order.location.code, "name": order.location.name,
             "units": 0, "value": Decimal("0.00"),
@@ -988,6 +997,7 @@ def daily_sales_report(user, *, day=None, location_id=None):
         "totals": {"units": total_units, "value": str(total_value)},
         "by_branch": [money(b) for b in sorted(branches.values(), key=lambda b: b["code"])],
         "by_product": [money(p) for p in sorted(products.values(), key=lambda p: p["product"])],
+        "by_channel": [money(c) for c in channels.values()],
         "sales": sales,
     }
 
