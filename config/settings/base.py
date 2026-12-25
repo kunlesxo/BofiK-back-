@@ -193,6 +193,11 @@ DEFAULT_FROM_EMAIL = env(
     "DEFAULT_FROM_EMAIL", default="Bofik <no-reply@bofik.com>"
 )
 
+# Sales paperwork. Paid receipts and the daily sales export are emailed to
+# COMPANY_SALES_EMAIL. Nothing is emailed while it is empty.
+COMPANY_NAME = env("COMPANY_NAME", default="Bofik")
+COMPANY_SALES_EMAIL = env("COMPANY_SALES_EMAIL", default="")
+
 # Payments: the bank provider adapter and the secret that signs bank webhooks.
 # Webhooks are rejected while PAYMENT_WEBHOOK_SECRET is empty.
 PAYMENT_PROVIDER = env("PAYMENT_PROVIDER", default="sandbox")

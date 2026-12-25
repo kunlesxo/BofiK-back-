@@ -1,8 +1,12 @@
+from datetime import date
+
 from django.core.exceptions import (
     ObjectDoesNotExist,
     PermissionDenied as DjangoPermissionDenied,
     ValidationError as DjangoValidationError,
 )
+from django.http import HttpResponse
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -10,7 +14,9 @@ from rest_framework.views import APIView
 from apps.locations.views import ActiveStaffPermission
 
 from . import services
+from .exports import XLSX_MIME, daily_workbook_for
 from .models import SalesOrder, UnitCode, UnitCodeEvent
+from .receipts import receipt_pdf
 from .serializers import (
     CartCreateSerializer,
     CartLineSerializer,
@@ -169,6 +175,8 @@ class SalesOrderListCreateView(APIView):
             return _error(exc)
         if request.query_params.get("status"):
             qs = qs.filter(status=request.query_params["status"])
+        if request.query_params.get("reference"):
+            qs = qs.filter(reference__icontains=request.query_params["reference"].strip())
         return Response(SalesOrderSerializer(qs, many=True).data)
 
     def post(self, request):
@@ -203,6 +211,44 @@ class SalesOrderCancelView(APIView):
         except (DjangoPermissionDenied, DjangoValidationError, ObjectDoesNotExist) as exc:
             return _error(exc)
         return Response(SalesOrderSerializer(order).data)
+
+
+class SalesOrderReceiptView(APIView):
+    """Invoice while unpaid, receipt once paid. Opens as a PDF in the browser."""
+
+    permission_classes = [ActiveStaffPermission]
+
+    def get(self, request, reference):
+        try:
+            queryset = services.visible_sales_orders(request.user).select_related(
+                "location", "created_by", "virtual_account"
+            ).prefetch_related("lines__unit_code__product")
+            order = queryset.get(reference=reference)
+        except (DjangoPermissionDenied, ObjectDoesNotExist) as exc:
+            return _error(exc)
+        response = HttpResponse(receipt_pdf(order), content_type="application/pdf")
+        response["Content-Disposition"] = f'inline; filename="{order.reference}.pdf"'
+        return response
+
+
+class DailySalesExportView(APIView):
+    """The day's successful sales as an Excel workbook. Defaults to today in Lagos time."""
+
+    permission_classes = [ActiveStaffPermission]
+
+    def get(self, request):
+        raw = request.query_params.get("date")
+        try:
+            day = date.fromisoformat(raw) if raw else timezone.localdate()
+        except ValueError:
+            return Response({"detail": "Use the date format YYYY-MM-DD."}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            content = daily_workbook_for(request.user, day)
+        except DjangoPermissionDenied as exc:
+            return _error(exc)
+        response = HttpResponse(content, content_type=XLSX_MIME)
+        response["Content-Disposition"] = f'attachment; filename="bofik-sales-{day.isoformat()}.xlsx"'
+        return response
 
 
 class CartCreateView(APIView):
