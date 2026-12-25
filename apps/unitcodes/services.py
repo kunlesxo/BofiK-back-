@@ -8,6 +8,7 @@ import uuid
 from decimal import Decimal
 
 from django.conf import settings
+from django.core.cache import cache
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Sum
 from django.db import transaction
@@ -518,19 +519,40 @@ def cancel_sales_order(*, user, reference, reason):
     return order
 
 
+# Wrong codes are counted per person. After this many, the step pauses for a while.
+CONFIRM_MAX_WRONG_CODES = 5
+CONFIRM_PAUSE_SECONDS = 600
+
+
+def _confirm_failures_key(user):
+    return f"sales-confirm-failures:{user.pk}"
+
+
 def confirm_sales_payment(*, user, reference, confirmation_code):
     """Sales officer confirms a successful transaction with the dev confirmation code.
 
     Stands in for a verified bank credit while the provider is not live. The code
     comes from SALES_CONFIRM_DEV_CODE; with no code set, the step is switched off.
+    Five wrong codes pause the step for ten minutes. The counter is kept in the
+    cache, so with several server processes each one counts separately.
     """
     _require(user, "create_sales_order")
     expected = str(getattr(settings, "SALES_CONFIRM_DEV_CODE", "") or "")
     if not expected:
         raise PermissionDenied("Sales confirmation is not enabled on this server.")
+
+    failures_key = _confirm_failures_key(user)
+    if (cache.get(failures_key) or 0) >= CONFIRM_MAX_WRONG_CODES:
+        raise ValidationError(
+            {"confirmation_code": "Too many wrong codes. Wait 10 minutes and try again."}
+        )
+
     given = str(confirmation_code or "").strip()
     if not secrets.compare_digest(given.encode(), expected.encode()):
+        cache.add(failures_key, 0, CONFIRM_PAUSE_SECONDS)
+        cache.incr(failures_key)
         raise ValidationError({"confirmation_code": "The confirmation code is not correct."})
+    cache.delete(failures_key)
 
     from apps.payments.services import record_dev_confirmation  # local import: payments reads this app's models
 

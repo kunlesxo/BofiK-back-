@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+from django.core.cache import cache
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.test import override_settings
 from rest_framework.test import APIClient
@@ -18,6 +19,7 @@ DEV_CODE = "200110"
 class DevSalesConfirmationTests(UnitCodeBase):
     def setUp(self):
         super().setUp()
+        cache.clear()
         self.code = self.create_code(quantity=100)
         self.sale = self.order_unpaid(self.code, 10)
 
@@ -65,6 +67,38 @@ class DevSalesConfirmationTests(UnitCodeBase):
         self.sale.refresh_from_db()
         self.assertEqual(self.sale.payment_status, SalesOrder.PaymentStatus.UNPAID)
         self.assertFalse(Payment.objects.filter(order=self.sale).exists())
+
+    def test_five_wrong_codes_pause_the_step_even_for_the_right_code(self):
+        for _ in range(5):
+            with self.assertRaises(ValidationError):
+                self.confirm(code="000000")
+        with self.assertRaises(ValidationError) as paused:
+            self.confirm()
+        self.assertIn("Too many wrong codes", str(paused.exception))
+        self.sale.refresh_from_db()
+        self.assertEqual(self.sale.payment_status, SalesOrder.PaymentStatus.UNPAID)
+        self.assertFalse(Payment.objects.filter(order=self.sale).exists())
+
+    def test_a_correct_code_clears_the_wrong_code_count(self):
+        for _ in range(3):
+            with self.assertRaises(ValidationError):
+                self.confirm(code="000000")
+        self.confirm()
+        self.sale.refresh_from_db()
+        self.assertEqual(self.sale.payment_status, SalesOrder.PaymentStatus.PAID)
+
+        # The count started again from zero, so four more wrong codes do not pause it.
+        other = self.order_unpaid(self.create_code(quantity=10), 1)
+        for _ in range(4):
+            with self.assertRaises(ValidationError):
+                services.confirm_sales_payment(
+                    user=self.sales_a, reference=other.reference, confirmation_code="000000",
+                )
+        services.confirm_sales_payment(
+            user=self.sales_a, reference=other.reference, confirmation_code=DEV_CODE,
+        )
+        other.refresh_from_db()
+        self.assertEqual(other.payment_status, SalesOrder.PaymentStatus.PAID)
 
     def test_confirming_twice_records_only_one_payment(self):
         self.confirm()
