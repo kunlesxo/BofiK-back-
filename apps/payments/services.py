@@ -11,6 +11,7 @@ from apps.locations.access import user_has_staff_permission
 from apps.notifications.models import Notification
 from apps.notifications.services import notify_directors, notify_group, notify_location_group
 from apps.unitcodes.models import SalesOrder
+from apps.unitcodes.receipts import queue_receipt_email
 
 from .models import Payment, ReconciliationRun, VirtualAccount
 from .providers import get_provider
@@ -50,6 +51,7 @@ def issue_virtual_account(order):
 
 
 def _recalculate(order):
+    was_paid = order.payment_status == SalesOrder.PaymentStatus.PAID
     now = timezone.now()
     if order.amount_paid >= order.total_amount:
         order.payment_status = SalesOrder.PaymentStatus.PAID
@@ -62,6 +64,8 @@ def _recalculate(order):
         order.payment_status = SalesOrder.PaymentStatus.UNPAID
         order.paid_at = None
     order.save()
+    if order.payment_status == SalesOrder.PaymentStatus.PAID and not was_paid:
+        queue_receipt_email(order.pk)
 
 
 def _credit_order(order, amount):
