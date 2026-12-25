@@ -23,3 +23,6 @@ CSRF_TRUSTED_ORIGINS = [
 ]
 
 EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+
+# Lets a sales rep confirm a payment by code while there is no live bank feed.
+SALES_CONFIRM_DEV_CODE = env("SALES_CONFIRM_DEV_CODE", default="200110") if DEBUG else ""

@@ -6,7 +6,7 @@ from .views import (
     CartCreateView,
     CartDetailView,
     CartRemoveLineView,
-    SalesOrderCancelView,
+    SalesOrderCancelView, SalesOrderConfirmPaymentView,
     SalesOrderListCreateView,
     SalesOrderReleaseView,
     UnitCodeApproveRestartView,
@@ -57,5 +57,6 @@ urlpatterns = [
     path("codes/<uuid:pk>/loss/", UnitCodeLossView.as_view(), name="unitcode-loss"),
     path("sales-orders/", SalesOrderListCreateView.as_view(), name="salesorder-list-create"),
     path("sales-orders/<str:reference>/release/", SalesOrderReleaseView.as_view(), name="salesorder-release"),
+    path("sales-orders/<str:reference>/confirm-payment/", SalesOrderConfirmPaymentView.as_view(), name="salesorder-confirm-payment"),
     path("sales-orders/<str:reference>/cancel/", SalesOrderCancelView.as_view(), name="salesorder-cancel"),
 ]

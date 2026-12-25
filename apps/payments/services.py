@@ -1,8 +1,10 @@
 import hashlib
 import hmac
+import uuid
 from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
+from django.core.cache import cache
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.utils import timezone
@@ -244,3 +246,35 @@ def reconcile(*, user, run_date, statement_lines):
             metadata={"date": str(run_date)},
         )
     return run
+
+
+def confirm_with_dev_code(*, user, reference, code):
+    """Development only: a sales rep marks an order paid without the bank."""
+    from apps.unitcodes.services import _check_operational_access, _require as require_sales
+
+    require_sales(user, "create_sales_order")
+    expected = getattr(settings, "SALES_CONFIRM_DEV_CODE", "")
+    if not expected:
+        raise ValidationError("Code confirmation is switched off.")
+    key = f"confirm-tries:{user.pk}"
+    if cache.get(key, 0) >= 5:
+        raise ValidationError("Too many wrong codes. Try again in 10 minutes.")
+    if not hmac.compare_digest(str(code).encode(), expected.encode()):
+        cache.set(key, cache.get(key, 0) + 1, 600)
+        raise ValidationError({"confirmation_code": "Wrong code."})
+
+    with transaction.atomic():
+        try:
+            order = SalesOrder.objects.select_for_update().get(reference=reference)
+        except SalesOrder.DoesNotExist:
+            raise ValidationError("Order not found.")
+        _check_operational_access(user, order.location)
+        balance = order.total_amount - order.amount_paid
+        if order.status != SalesOrder.Status.PENDING or balance <= 0:
+            raise ValidationError("This order is not waiting for payment.")
+        Payment.objects.create(
+            provider_reference=f"DEV-{uuid.uuid4().hex}", amount=balance,
+            status=Payment.Status.MATCHED, order=order, matched_by=user,
+        )
+        _credit_order(order, balance)
+    return order
