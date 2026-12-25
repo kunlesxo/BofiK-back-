@@ -28,6 +28,8 @@ from .views import (  # noqa: E402
     DailySalesReportView,
     OpeningStockDecideView,
     OpeningStockListCreateView,
+    DailySalesExportView,
+    SalesOrderReceiptView,
     SiteSummaryView,
 )
 
@@ -59,4 +61,6 @@ urlpatterns = [
     path("sales-orders/<str:reference>/release/", SalesOrderReleaseView.as_view(), name="salesorder-release"),
     path("sales-orders/<str:reference>/confirm-payment/", SalesOrderConfirmPaymentView.as_view(), name="salesorder-confirm-payment"),
     path("sales-orders/<str:reference>/cancel/", SalesOrderCancelView.as_view(), name="salesorder-cancel"),
+    path("sales-orders/<str:reference>/receipt/", SalesOrderReceiptView.as_view(), name="salesorder-receipt"),
+    path("reports/daily-sales-export/", DailySalesExportView.as_view(), name="daily-sales-export"),
 ]
