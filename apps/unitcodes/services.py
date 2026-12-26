@@ -152,6 +152,10 @@ def _issue_code(*, user, purchase, submission, location, quantity, origin, recei
         quantity_remaining=quantity,
         quantity_reserved=0,
         price=submission.selling_price,
+        retail_price=submission.retail_price,
+        wholesale_price=submission.wholesale_price,
+        retail_min_quantity=submission.retail_min_quantity,
+        wholesale_min_quantity=submission.wholesale_min_quantity,
         received_on=received_on or timezone.localdate(),
         created_by=user,
     )
@@ -173,11 +177,60 @@ def _issue_code(*, user, purchase, submission, location, quantity, origin, recei
 def _active_submission(purchase):
     from apps.purchases.models import PriceSubmission
     submission = PriceSubmission.objects.filter(
-        purchase=purchase, status=PriceSubmission.Status.SUBMITTED
+        purchase=purchase, status=PriceSubmission.Status.APPROVED
     ).first()
     if submission is None:
-        raise ValidationError("This purchase has no active price from Finance yet.")
+        raise ValidationError("This purchase has no approved price yet.")
     return submission
+
+
+TIER_BASE = "BASE"
+TIER_RETAIL = "RETAIL"
+TIER_WHOLESALE = "WHOLESALE"
+
+
+def price_for_quantity(code, quantity):
+    """The price and tier for buying `quantity` of one unit code in a single sale."""
+    if code.wholesale_price is not None and quantity >= code.wholesale_min_quantity:
+        return TIER_WHOLESALE, code.wholesale_price
+    if code.retail_price is not None and quantity >= code.retail_min_quantity:
+        return TIER_RETAIL, code.retail_price
+    return TIER_BASE, code.price
+
+
+def record_price_event(submission, event_type, actor, *, reason=""):
+    """Log a price decision on every unit still open from the submission's purchase."""
+    codes = UnitCode.objects.filter(purchase=submission.purchase).exclude(status=UnitCode.Status.CLOSED)
+    for code in codes:
+        _record(code, event_type, actor, new=submission.selling_price,
+                reference=submission.purchase.reference, reason=reason)
+
+
+def reprice_open_units(*, submission, actor):
+    """Give every unit still open from this purchase the approved prices, logging each change."""
+    codes = (
+        UnitCode.objects.select_for_update()
+        .filter(purchase=submission.purchase)
+        .exclude(status=UnitCode.Status.CLOSED)
+    )
+    for code in codes:
+        before = (code.price, code.retail_price, code.wholesale_price,
+                  code.retail_min_quantity, code.wholesale_min_quantity)
+        code.price = submission.selling_price
+        code.retail_price = submission.retail_price
+        code.wholesale_price = submission.wholesale_price
+        code.retail_min_quantity = submission.retail_min_quantity
+        code.wholesale_min_quantity = submission.wholesale_min_quantity
+        code.price_submission = submission
+        code.save()
+        after = (code.price, code.retail_price, code.wholesale_price,
+                 code.retail_min_quantity, code.wholesale_min_quantity)
+        if before != after:
+            # Orders already placed keep the price they were made at (SalesOrderLine.unit_price).
+            _record(code, Event.PRICE_CHANGED, actor, old=before[0], new=code.price,
+                    reference=submission.purchase.reference,
+                    reason=f"Approved by {actor_label(actor)}; tiers {code.retail_min_quantity}+ / "
+                           f"{code.wholesale_min_quantity}+")
 
 
 def create_unit_code(*, user, purchase_id, price_submission_id, location_id, quantity, received_on=None):
@@ -194,11 +247,11 @@ def create_unit_code(*, user, purchase_id, price_submission_id, location_id, qua
             raise ValidationError({"purchase_id": "Purchase not found."})
         try:
             submission = PriceSubmission.objects.get(
-                pk=price_submission_id, purchase=purchase, status=PriceSubmission.Status.SUBMITTED,
+                pk=price_submission_id, purchase=purchase, status=PriceSubmission.Status.APPROVED,
             )
         except (PriceSubmission.DoesNotExist, ValueError, ValidationError):
             raise ValidationError(
-                {"price_submission_id": "Use the active price Finance submitted for this purchase."}
+                {"price_submission_id": "Use the approved price for this purchase."}
             )
         if quantity > purchase.quantity_unallocated:
             raise ValidationError(
@@ -218,19 +271,26 @@ def create_unit_code(*, user, purchase_id, price_submission_id, location_id, qua
 
 
 def set_price(*, user, unit_code_id, price, reason=""):
+    """A price change is a new submission for the unit's purchase. The unit keeps its current price until an operations manager approves it."""
+    from apps.purchases.services import propose_price_change
+
     _require(user, "set_unit_price")
     price = _positive_price(price)
+    reason = (reason or "").strip()
+    if not reason:
+        raise ValidationError({"reason": "A reason is required for a price change."})
     with transaction.atomic():
-        code = UnitCode.objects.select_for_update().get(pk=unit_code_id)
+        code = UnitCode.objects.select_for_update().select_related("purchase").get(pk=unit_code_id)
         if code.status == UnitCode.Status.CLOSED:
             raise ValidationError("A closed unit code cannot be repriced.")
         if code.price == price:
             raise ValidationError({"price": "The price is already set to this amount."})
-        old = code.price
-        code.price = price
-        code.save()
-        # Orders already placed keep the price they were made at (SalesOrderLine.unit_price).
-        _record(code, Event.PRICE_CHANGED, user, old=old, new=price, reason=reason)
+        propose_price_change(
+            user=user, purchase=code.purchase, selling_price=price,
+            retail_price=code.retail_price, wholesale_price=code.wholesale_price,
+            retail_min_quantity=code.retail_min_quantity,
+            wholesale_min_quantity=code.wholesale_min_quantity, note=reason,
+        )
     return code
 
 
@@ -435,12 +495,14 @@ def create_sales_order(*, user, location_id, customer_name, lines):
             if quantity > code.available_quantity:
                 raise ValidationError({"lines": f"{code.code} has only {code.available_quantity} available."})
 
-            line_total = code.price * quantity
+            tier, unit_price = price_for_quantity(code, quantity)
+            line_total = unit_price * quantity
             SalesOrderLine.objects.create(
                 order=order,
                 unit_code=code,
                 quantity=quantity,
-                unit_price=code.price,
+                unit_price=unit_price,
+                pricing_tier=tier,
                 line_total=line_total,
             )
             code.quantity_reserved += quantity
@@ -601,7 +663,8 @@ def cart_summary(user, cart_id):
     lines = []
     total = Decimal("0.00")
     for line in cart.lines.select_related("unit_code__product", "unit_code__unit_of_measure"):
-        line_total = line.unit_code.price * line.quantity
+        tier, unit_price = price_for_quantity(line.unit_code, line.quantity)
+        line_total = unit_price * line.quantity
         total += line_total
         lines.append({
             "unit_code": line.unit_code.code,
@@ -609,7 +672,8 @@ def cart_summary(user, cart_id):
             "unit": line.unit_code.unit_of_measure.code,
             "quantity": line.quantity,
             "available": line.unit_code.available_quantity,
-            "unit_price": str(line.unit_code.price),
+            "pricing_tier": tier,
+            "unit_price": str(unit_price),
             "line_total": str(line_total),
         })
     return {

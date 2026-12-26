@@ -38,6 +38,7 @@ class PaymentBase(TestCase):
         self.unit, _ = UnitOfMeasure.objects.get_or_create(code="BAG", defaults={"name": "Bag"})
         self.tech = self.make_staff("tech@bofik.com", "Technology Room", "T1")[0]
         self.finance = self.make_staff("finance@bofik.com", "Finance Manager", "F1")[0]
+        self.ops = self.make_staff("ops@bofik.com", "Operations Manager", "O1")[0]
         self.procure = self.make_staff("procure@bofik.com", "Procurement Officer", "P1")[0]
         self.sales, sales_profile = self.make_staff("sales@bofik.com", "Sales Officer", "R1")
         self.stock, stock_profile = self.make_staff("stock@bofik.com", "Stock Officer", "S1")
@@ -84,7 +85,11 @@ class PaymentBase(TestCase):
             unit_of_measure=self.unit, quantity=quantity, total_cost=Decimal("1000000.00"),
             purchase_date=self.today, recorded_by=self.procure,
         )
-        submission = purchase_services.submit_price(user=self.finance, purchase_id=purchase.pk, selling_price=price)
+        submission = purchase_services.submit_price(
+            user=self.finance, purchase_id=purchase.pk, selling_price=price,
+            retail_price=price, wholesale_price=price,
+        )
+        submission = purchase_services.approve_price(user=self.ops, submission_id=submission.pk)
         code = unit_services.create_unit_code(
             user=self.tech, purchase_id=purchase.pk, price_submission_id=submission.pk,
             location_id=(location or self.branch).pk, quantity=quantity,

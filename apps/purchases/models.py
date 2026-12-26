@@ -76,20 +76,55 @@ class Purchase(models.Model):
         return (Decimal(self.total_cost) / Decimal(self.quantity)).quantize(Decimal("0.0001"))
 
 
+DEFAULT_RETAIL_MIN_QUANTITY = 10
+DEFAULT_WHOLESALE_MIN_QUANTITY = 50
+
+
 class PriceSubmission(models.Model):
+    """A price set for a purchase's stock, with its quantity tiers.
+
+    Finance submits it; an operations manager approves it. Only an approved
+    submission sets the prices that units and sales use.
+    """
+
     class Status(models.TextChoices):
-        SUBMITTED = "SUBMITTED", "Submitted"
+        SUBMITTED = "SUBMITTED", "Awaiting approval"
+        APPROVED = "APPROVED", "Approved"
+        REJECTED = "REJECTED", "Rejected"
         WITHDRAWN = "WITHDRAWN", "Withdrawn"
+        SUPERSEDED = "SUPERSEDED", "Replaced by a newer price"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     purchase = models.ForeignKey(Purchase, on_delete=models.PROTECT, related_name="price_submissions")
+    # Base price: walk-in customers below the retail minimum quantity.
     selling_price = models.DecimalField(max_digits=12, decimal_places=2)
+    retail_price = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    wholesale_price = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    retail_min_quantity = models.PositiveIntegerField(default=DEFAULT_RETAIL_MIN_QUANTITY)
+    wholesale_min_quantity = models.PositiveIntegerField(default=DEFAULT_WHOLESALE_MIN_QUANTITY)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.SUBMITTED)
     submitted_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="submitted_prices"
     )
     submitted_at = models.DateTimeField(auto_now_add=True)
     note = models.TextField(blank=True)
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="approved_prices",
+    )
+    approved_at = models.DateTimeField(null=True, blank=True)
+    rejected_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="rejected_prices",
+    )
+    rejected_at = models.DateTimeField(null=True, blank=True)
+    rejection_reason = models.TextField(blank=True)
     withdrawn_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         null=True,
@@ -101,13 +136,21 @@ class PriceSubmission(models.Model):
 
     class Meta:
         ordering = ["-submitted_at"]
-        permissions = [("submit_price", "Can submit selling prices for purchases")]
+        permissions = [
+            ("submit_price", "Can submit selling prices for purchases"),
+            ("approve_price_submission", "Can approve or reject submitted prices"),
+        ]
         constraints = [
             models.CheckConstraint(condition=Q(selling_price__gt=0), name="price_submission_positive"),
             models.UniqueConstraint(
                 fields=["purchase"],
                 condition=Q(status="SUBMITTED"),
-                name="one_active_price_per_purchase",
+                name="one_pending_price_per_purchase",
+            ),
+            models.UniqueConstraint(
+                fields=["purchase"],
+                condition=Q(status="APPROVED"),
+                name="one_approved_price_per_purchase",
             ),
         ]
 

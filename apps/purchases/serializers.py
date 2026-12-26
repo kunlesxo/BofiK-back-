@@ -15,7 +15,11 @@ class PriceSubmissionSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = PriceSubmission
-        fields = ["id", "selling_price", "status", "submitted_by", "submitted_at", "note"]
+        fields = [
+            "id", "selling_price", "retail_price", "wholesale_price",
+            "retail_min_quantity", "wholesale_min_quantity", "status",
+            "submitted_by", "submitted_at", "note", "approved_at", "rejected_at", "rejection_reason",
+        ]
 
     def get_submitted_by(self, obj):
         return obj.submitted_by.email
@@ -54,7 +58,7 @@ class PurchaseSerializer(serializers.ModelSerializer):
         return obj.recorded_by.email
 
     def get_active_price(self, obj):
-        active = obj.price_submissions.filter(status=PriceSubmission.Status.SUBMITTED).first()
+        active = obj.price_submissions.filter(status=PriceSubmission.Status.APPROVED).first()
         if not active:
             return None
         return {"id": str(active.pk), "selling_price": str(active.selling_price)}
@@ -78,7 +82,15 @@ class PurchaseCreateSerializer(serializers.Serializer):
 
 class PriceSubmitSerializer(serializers.Serializer):
     selling_price = serializers.DecimalField(max_digits=12, decimal_places=2)
+    retail_price = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, allow_null=True)
+    wholesale_price = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, allow_null=True)
+    retail_min_quantity = serializers.IntegerField(required=False, allow_null=True)
+    wholesale_min_quantity = serializers.IntegerField(required=False, allow_null=True)
     note = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+class PriceDecisionSerializer(serializers.Serializer):
+    reason = serializers.CharField(required=False, allow_blank=True, default="")
 
 
 class WithdrawSerializer(serializers.Serializer):
