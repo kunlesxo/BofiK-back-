@@ -13,6 +13,7 @@ from apps.locations.views import ActiveStaffPermission
 from . import services
 from .models import Purchase, Supplier
 from .serializers import (
+    PriceDecisionSerializer,
     PriceSubmissionSerializer,
     PriceSubmitSerializer,
     PurchaseCreateSerializer,
@@ -96,6 +97,30 @@ class PriceWithdrawView(APIView):
         ser.is_valid(raise_exception=True)
         try:
             submission = services.withdraw_price(user=request.user, submission_id=pk, **ser.validated_data)
+        except (DjangoPermissionDenied, DjangoValidationError, ObjectDoesNotExist) as exc:
+            return _error(exc)
+        return Response(PriceSubmissionSerializer(submission).data)
+
+
+class PriceApproveView(APIView):
+    permission_classes = [ActiveStaffPermission]
+
+    def post(self, request, pk):
+        try:
+            submission = services.approve_price(user=request.user, submission_id=pk)
+        except (DjangoPermissionDenied, DjangoValidationError, ObjectDoesNotExist) as exc:
+            return _error(exc)
+        return Response(PriceSubmissionSerializer(submission).data)
+
+
+class PriceRejectView(APIView):
+    permission_classes = [ActiveStaffPermission]
+
+    def post(self, request, pk):
+        ser = PriceDecisionSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        try:
+            submission = services.reject_price(user=request.user, submission_id=pk, **ser.validated_data)
         except (DjangoPermissionDenied, DjangoValidationError, ObjectDoesNotExist) as exc:
             return _error(exc)
         return Response(PriceSubmissionSerializer(submission).data)

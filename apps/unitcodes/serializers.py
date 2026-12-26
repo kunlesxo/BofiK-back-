@@ -26,7 +26,8 @@ class UnitCodeSerializer(serializers.ModelSerializer):
         fields = [
             "id", "code", "product", "location", "unit_of_measure", "origin",
             "source_code", "cost_per_unit", "total_cost", "quantity_received", "quantity_remaining",
-            "quantity_reserved", "available_quantity", "price", "status",
+            "quantity_reserved", "available_quantity", "price", "retail_price", "wholesale_price",
+            "retail_min_quantity", "wholesale_min_quantity", "status",
             "received_on", "stop_reason", "stopped_at", "restart_requested_at",
             "restart_approved_at", "closed_at", "created_at",
         ]
@@ -92,7 +93,7 @@ class SalesOrderLineSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = SalesOrderLine
-        fields = ["unit_code", "quantity", "unit_price", "line_total"]
+        fields = ["unit_code", "quantity", "unit_price", "pricing_tier", "line_total"]
 
     def get_unit_code(self, obj):
         return obj.unit_code.code
@@ -128,17 +129,18 @@ class SalesOrderSerializer(serializers.ModelSerializer):
 
 class CartCreateSerializer(serializers.Serializer):
     location_id = serializers.UUIDField()
-    customer_name = serializers.CharField(max_length=255)
+    customer_id = serializers.UUIDField(required=False, allow_null=True, default=None)
+    customer_name = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
     channel = serializers.ChoiceField(choices=["WALK_IN", "ONLINE", "CREDIT"], required=False)
 
 
 class CartLineSerializer(serializers.Serializer):
-    unit_code_id = serializers.UUIDField()
+    product_id = serializers.UUIDField()
     quantity = serializers.IntegerField(min_value=1)
 
 
 class CartRemoveSerializer(serializers.Serializer):
-    unit_code_id = serializers.UUIDField()
+    product_id = serializers.UUIDField()
 
 
 class SalesOrderCreateSerializer(serializers.Serializer):

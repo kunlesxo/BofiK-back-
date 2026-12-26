@@ -38,6 +38,7 @@ class PaymentBase(TestCase):
         self.unit, _ = UnitOfMeasure.objects.get_or_create(code="BAG", defaults={"name": "Bag"})
         self.tech = self.make_staff("tech@bofik.com", "Technology Room", "T1")[0]
         self.finance = self.make_staff("finance@bofik.com", "Finance Manager", "F1")[0]
+        self.ops = self.make_staff("ops@bofik.com", "Operations Manager", "O1")[0]
         self.procure = self.make_staff("procure@bofik.com", "Procurement Officer", "P1")[0]
         self.sales, sales_profile = self.make_staff("sales@bofik.com", "Sales Officer", "R1")
         self.stock, stock_profile = self.make_staff("stock@bofik.com", "Stock Officer", "S1")
@@ -84,7 +85,11 @@ class PaymentBase(TestCase):
             unit_of_measure=self.unit, quantity=quantity, total_cost=Decimal("1000000.00"),
             purchase_date=self.today, recorded_by=self.procure,
         )
-        submission = purchase_services.submit_price(user=self.finance, purchase_id=purchase.pk, selling_price=price)
+        submission = purchase_services.submit_price(
+            user=self.finance, purchase_id=purchase.pk, selling_price=price,
+            retail_price=price, wholesale_price=price,
+        )
+        submission = purchase_services.approve_price(user=self.ops, submission_id=submission.pk)
         code = unit_services.create_unit_code(
             user=self.tech, purchase_id=purchase.pk, price_submission_id=submission.pk,
             location_id=(location or self.branch).pk, quantity=quantity,
@@ -97,7 +102,7 @@ class PaymentBase(TestCase):
     def checkout(self, lines):
         cart = unit_services.open_cart(user=self.sales, location_id=self.branch.pk, customer_name="Mama Chidi")
         for code, qty in lines:
-            unit_services.add_to_cart(user=self.sales, cart_id=cart.pk, unit_code_id=code.pk, quantity=qty)
+            unit_services.add_to_cart(user=self.sales, cart_id=cart.pk, product_id=code.product_id, quantity=qty)
         return unit_services.checkout_cart(user=self.sales, cart_id=cart.pk)
 
     def credit(self, order, amount=None, reference=None):
@@ -127,7 +132,7 @@ class CheckoutAndAccountTests(PaymentBase):
 
     def test_checkout_uses_the_price_at_checkout_time(self):
         cart = unit_services.open_cart(user=self.sales, location_id=self.branch.pk, customer_name="A")
-        unit_services.add_to_cart(user=self.sales, cart_id=cart.pk, unit_code_id=self.semo.pk, quantity=5)
+        unit_services.add_to_cart(user=self.sales, cart_id=cart.pk, product_id=self.semo.product_id, quantity=5)
         self.semo.price = Decimal("1200.00")
         self.semo.save()
         order = unit_services.checkout_cart(user=self.sales, cart_id=cart.pk)
@@ -138,11 +143,11 @@ class CheckoutAndAccountTests(PaymentBase):
         far = self.make_code("Other Semovita", "1000.00", 5, location=other)
         cart = unit_services.open_cart(user=self.sales, location_id=self.branch.pk, customer_name="A")
         with self.assertRaises(ValidationError):
-            unit_services.add_to_cart(user=self.sales, cart_id=cart.pk, unit_code_id=far.pk, quantity=1)
+            unit_services.add_to_cart(user=self.sales, cart_id=cart.pk, product_id=far.product_id, quantity=1)
 
     def test_checked_out_cart_cannot_be_checked_out_again(self):
         cart = unit_services.open_cart(user=self.sales, location_id=self.branch.pk, customer_name="A")
-        unit_services.add_to_cart(user=self.sales, cart_id=cart.pk, unit_code_id=self.semo.pk, quantity=1)
+        unit_services.add_to_cart(user=self.sales, cart_id=cart.pk, product_id=self.semo.product_id, quantity=1)
         unit_services.checkout_cart(user=self.sales, cart_id=cart.pk)
         with self.assertRaises(ValidationError):
             unit_services.checkout_cart(user=self.sales, cart_id=cart.pk)

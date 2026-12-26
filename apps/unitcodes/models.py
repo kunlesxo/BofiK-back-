@@ -75,7 +75,12 @@ class UnitCode(models.Model):
     quantity_received = models.PositiveIntegerField()
     quantity_remaining = models.PositiveIntegerField()
     quantity_reserved = models.PositiveIntegerField(default=0)
+    # Base price (walk-ins below the retail minimum). Retail and wholesale apply from their minimum quantities.
     price = models.DecimalField(max_digits=12, decimal_places=2)
+    retail_price = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    wholesale_price = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    retail_min_quantity = models.PositiveIntegerField(default=10)
+    wholesale_min_quantity = models.PositiveIntegerField(default=50)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.OPEN)
     received_on = models.DateField()
     created_by = models.ForeignKey(
@@ -160,6 +165,8 @@ class UnitCodeEvent(models.Model):
         RECEIPT_CONFIRMED = "RECEIPT_CONFIRMED", "Receipt confirmed by count"
         ADJUSTMENT = "ADJUSTMENT", "Stock adjustment"
         PRICE_CHANGED = "PRICE_CHANGED", "Price changed"
+        PRICE_SUBMITTED = "PRICE_SUBMITTED", "Price submitted for approval"
+        PRICE_REJECTED = "PRICE_REJECTED", "Price rejected"
         SENT_OUT = "SENT_OUT", "Sent to another location"
         RECEIVED_IN = "RECEIVED_IN", "Received from another location"
         RESERVED = "RESERVED", "Reserved on sales order"
@@ -228,6 +235,13 @@ class SalesOrder(models.Model):
     customer_name = models.CharField(max_length=255)
     # Blank means the sale was made before channels were recorded.
     channel = models.CharField(max_length=10, choices=SalesChannel.choices, blank=True)
+    customer = models.ForeignKey(
+        "accounts.CustomerProfile",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="unit_sales_orders",
+    )
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
     total_amount = models.DecimalField(max_digits=14, decimal_places=2)
     created_by = models.ForeignKey(
@@ -275,6 +289,7 @@ class SalesOrderLine(models.Model):
     )
     quantity = models.PositiveIntegerField()
     unit_price = models.DecimalField(max_digits=12, decimal_places=2)
+    pricing_tier = models.CharField(max_length=10, default="BASE")
     line_total = models.DecimalField(max_digits=14, decimal_places=2)
 
     class Meta:
@@ -289,7 +304,7 @@ class SalesOrderLine(models.Model):
 
 
 class SalesCart(models.Model):
-    """A customer's basket at one branch. Each line is one unit code. Checkout creates one order."""
+    """A customer's basket at one branch. Each line is one product, sold from the unit on sale for it. Checkout creates one order."""
 
     class Status(models.TextChoices):
         OPEN = "OPEN", "Open"
@@ -303,6 +318,13 @@ class SalesCart(models.Model):
     customer_name = models.CharField(max_length=255)
     # Blank means the sale was made before channels were recorded.
     channel = models.CharField(max_length=10, choices=SalesChannel.choices, blank=True)
+    customer = models.ForeignKey(
+        "accounts.CustomerProfile",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="unit_sales_carts",
+    )
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.OPEN)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_carts"
@@ -318,14 +340,16 @@ class SalesCart(models.Model):
 
 
 class SalesCartLine(models.Model):
+    """One product in a cart. The unit it sells from is the live unit for that product at the branch."""
+
     cart = models.ForeignKey(SalesCart, on_delete=models.CASCADE, related_name="lines")
-    unit_code = models.ForeignKey(UnitCode, on_delete=models.PROTECT, related_name="cart_lines")
+    product = models.ForeignKey("products.Product", on_delete=models.PROTECT, related_name="cart_lines")
     quantity = models.PositiveIntegerField()
 
     class Meta:
         constraints = [
             models.CheckConstraint(condition=Q(quantity__gt=0), name="cart_line_quantity_positive"),
-            models.UniqueConstraint(fields=["cart", "unit_code"], name="one_cart_line_per_code"),
+            models.UniqueConstraint(fields=["cart", "product"], name="one_cart_line_per_product"),
         ]
 
 
