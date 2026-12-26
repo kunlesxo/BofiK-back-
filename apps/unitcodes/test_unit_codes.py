@@ -97,17 +97,21 @@ class UnitCodeBase(TestCase):
             recorded_by=self.tech_user,
         )
 
-    def submit(self, price="1000.00"):
-        """Finance submits a price for the purchase (withdrawing any previous one)."""
+    def submit(self, price="1000.00", retail=None, wholesale=None):
+        """Finance submits a price for the purchase and the operations manager approves it.
+
+        Retail and wholesale default to the base price so base-price tests stay simple.
+        """
+        from apps.purchases import services as purchase_services
         from apps.purchases.models import PriceSubmission
         PriceSubmission.objects.filter(
             purchase=self.purchase, status=PriceSubmission.Status.SUBMITTED
         ).update(status=PriceSubmission.Status.WITHDRAWN)
-        return PriceSubmission.objects.create(
-            purchase=self.purchase,
-            selling_price=Decimal(price),
-            submitted_by=self.finance_user,
+        submission = purchase_services.submit_price(
+            user=self.finance_user, purchase_id=self.purchase.pk, selling_price=price,
+            retail_price=retail or price, wholesale_price=wholesale or price,
         )
+        return purchase_services.approve_price(user=self.ops_user, submission_id=submission.pk)
 
     def create_code(self, quantity=1000, price="1000.00", location=None):
         submission = self.submit(price)
@@ -167,16 +171,42 @@ class CreationAndPricingTests(UnitCodeBase):
                 price_submission_id=submission.pk, location_id=self.branch_a.pk, quantity=10,
             )
 
-    def test_price_change_is_recorded_and_placed_orders_keep_their_price(self):
+    def test_price_change_waits_for_approval_then_placed_orders_keep_their_price(self):
+        from apps.purchases import services as purchase_services
+        from apps.purchases.models import PriceSubmission
         code = self.create_code(quantity=100, price="1000.00")
-        first = self.order(code, 10)
+        first = self.order(code, 1)
         services.set_price(user=self.finance_user, unit_code_id=code.pk, price="1050.00", reason="Supplier rise")
-        second = self.order(code, 10)
+        code.refresh_from_db()
+        self.assertEqual(code.price, Decimal("1000.00"))  # not until approved
+        pending = PriceSubmission.objects.get(purchase=self.purchase, status=PriceSubmission.Status.SUBMITTED)
+        purchase_services.approve_price(user=self.ops_user, submission_id=pending.pk)
+        second = self.order(code, 1)
 
         self.assertEqual(first.lines.get().unit_price, Decimal("1000.00"))
         self.assertEqual(second.lines.get().unit_price, Decimal("1050.00"))
         change = code.events.get(event_type=UnitCodeEvent.EventType.PRICE_CHANGED)
         self.assertEqual((change.old_value, change.new_value), ("1000.00", "1050.00"))
+        self.assertTrue(code.events.filter(event_type=UnitCodeEvent.EventType.PRICE_SUBMITTED).exists())
+
+    def test_quantity_sets_the_tier_price(self):
+        code = self.create_code(quantity=500, price="1000.00")
+        from apps.purchases import services as purchase_services
+        from apps.purchases.models import PriceSubmission
+        pending = purchase_services.submit_price(
+            user=self.finance_user, purchase_id=self.purchase.pk, selling_price="1000.00",
+            retail_price="900.00", wholesale_price="800.00",
+        )
+        purchase_services.approve_price(user=self.ops_user, submission_id=pending.pk)
+        small = self.order(code, 9)
+        retail = self.order(code, 10)
+        wholesale = self.order(code, 50)
+        self.assertEqual(small.lines.get().unit_price, Decimal("1000.00"))
+        self.assertEqual(small.lines.get().pricing_tier, "BASE")
+        self.assertEqual(retail.lines.get().unit_price, Decimal("900.00"))
+        self.assertEqual(retail.lines.get().pricing_tier, "RETAIL")
+        self.assertEqual(wholesale.lines.get().unit_price, Decimal("800.00"))
+        self.assertEqual(wholesale.lines.get().pricing_tier, "WHOLESALE")
 
     def test_operations_cannot_set_price(self):
         code = self.create_code()

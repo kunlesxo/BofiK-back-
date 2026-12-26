@@ -152,6 +152,10 @@ def _issue_code(*, user, purchase, submission, location, quantity, origin, recei
         quantity_remaining=quantity,
         quantity_reserved=0,
         price=submission.selling_price,
+        retail_price=submission.retail_price,
+        wholesale_price=submission.wholesale_price,
+        retail_min_quantity=submission.retail_min_quantity,
+        wholesale_min_quantity=submission.wholesale_min_quantity,
         received_on=received_on or timezone.localdate(),
         created_by=user,
     )
@@ -173,11 +177,60 @@ def _issue_code(*, user, purchase, submission, location, quantity, origin, recei
 def _active_submission(purchase):
     from apps.purchases.models import PriceSubmission
     submission = PriceSubmission.objects.filter(
-        purchase=purchase, status=PriceSubmission.Status.SUBMITTED
+        purchase=purchase, status=PriceSubmission.Status.APPROVED
     ).first()
     if submission is None:
-        raise ValidationError("This purchase has no active price from Finance yet.")
+        raise ValidationError("This purchase has no approved price yet.")
     return submission
+
+
+TIER_BASE = "BASE"
+TIER_RETAIL = "RETAIL"
+TIER_WHOLESALE = "WHOLESALE"
+
+
+def price_for_quantity(code, quantity):
+    """The price and tier for buying `quantity` of one unit code in a single sale."""
+    if code.wholesale_price is not None and quantity >= code.wholesale_min_quantity:
+        return TIER_WHOLESALE, code.wholesale_price
+    if code.retail_price is not None and quantity >= code.retail_min_quantity:
+        return TIER_RETAIL, code.retail_price
+    return TIER_BASE, code.price
+
+
+def record_price_event(submission, event_type, actor, *, reason=""):
+    """Log a price decision on every unit still open from the submission's purchase."""
+    codes = UnitCode.objects.filter(purchase=submission.purchase).exclude(status=UnitCode.Status.CLOSED)
+    for code in codes:
+        _record(code, event_type, actor, new=submission.selling_price,
+                reference=submission.purchase.reference, reason=reason)
+
+
+def reprice_open_units(*, submission, actor):
+    """Give every unit still open from this purchase the approved prices, logging each change."""
+    codes = (
+        UnitCode.objects.select_for_update()
+        .filter(purchase=submission.purchase)
+        .exclude(status=UnitCode.Status.CLOSED)
+    )
+    for code in codes:
+        before = (code.price, code.retail_price, code.wholesale_price,
+                  code.retail_min_quantity, code.wholesale_min_quantity)
+        code.price = submission.selling_price
+        code.retail_price = submission.retail_price
+        code.wholesale_price = submission.wholesale_price
+        code.retail_min_quantity = submission.retail_min_quantity
+        code.wholesale_min_quantity = submission.wholesale_min_quantity
+        code.price_submission = submission
+        code.save()
+        after = (code.price, code.retail_price, code.wholesale_price,
+                 code.retail_min_quantity, code.wholesale_min_quantity)
+        if before != after:
+            # Orders already placed keep the price they were made at (SalesOrderLine.unit_price).
+            _record(code, Event.PRICE_CHANGED, actor, old=before[0], new=code.price,
+                    reference=submission.purchase.reference,
+                    reason=f"Approved by {actor_label(actor)}; tiers {code.retail_min_quantity}+ / "
+                           f"{code.wholesale_min_quantity}+")
 
 
 def create_unit_code(*, user, purchase_id, price_submission_id, location_id, quantity, received_on=None):
@@ -194,11 +247,11 @@ def create_unit_code(*, user, purchase_id, price_submission_id, location_id, qua
             raise ValidationError({"purchase_id": "Purchase not found."})
         try:
             submission = PriceSubmission.objects.get(
-                pk=price_submission_id, purchase=purchase, status=PriceSubmission.Status.SUBMITTED,
+                pk=price_submission_id, purchase=purchase, status=PriceSubmission.Status.APPROVED,
             )
         except (PriceSubmission.DoesNotExist, ValueError, ValidationError):
             raise ValidationError(
-                {"price_submission_id": "Use the active price Finance submitted for this purchase."}
+                {"price_submission_id": "Use the approved price for this purchase."}
             )
         if quantity > purchase.quantity_unallocated:
             raise ValidationError(
@@ -218,19 +271,26 @@ def create_unit_code(*, user, purchase_id, price_submission_id, location_id, qua
 
 
 def set_price(*, user, unit_code_id, price, reason=""):
+    """A price change is a new submission for the unit's purchase. The unit keeps its current price until an operations manager approves it."""
+    from apps.purchases.services import propose_price_change
+
     _require(user, "set_unit_price")
     price = _positive_price(price)
+    reason = (reason or "").strip()
+    if not reason:
+        raise ValidationError({"reason": "A reason is required for a price change."})
     with transaction.atomic():
-        code = UnitCode.objects.select_for_update().get(pk=unit_code_id)
+        code = UnitCode.objects.select_for_update().select_related("purchase").get(pk=unit_code_id)
         if code.status == UnitCode.Status.CLOSED:
             raise ValidationError("A closed unit code cannot be repriced.")
         if code.price == price:
             raise ValidationError({"price": "The price is already set to this amount."})
-        old = code.price
-        code.price = price
-        code.save()
-        # Orders already placed keep the price they were made at (SalesOrderLine.unit_price).
-        _record(code, Event.PRICE_CHANGED, user, old=old, new=price, reason=reason)
+        propose_price_change(
+            user=user, purchase=code.purchase, selling_price=price,
+            retail_price=code.retail_price, wholesale_price=code.wholesale_price,
+            retail_min_quantity=code.retail_min_quantity,
+            wholesale_min_quantity=code.wholesale_min_quantity, note=reason,
+        )
     return code
 
 
@@ -388,7 +448,44 @@ def report_loss(*, user, unit_code_id, quantity, kind, reason):
     return code
 
 
-def create_sales_order(*, user, location_id, customer_name, lines):
+def live_unit_for(location, product):
+    """The unit a product sells from at a branch: the oldest open unit that still has stock.
+
+    The next unit of the same product goes on sale only once this one is sold out.
+    """
+    return (
+        UnitCode.objects.filter(
+            location=location, product=product,
+            status=UnitCode.Status.OPEN, quantity_remaining__gt=0,
+        )
+        .order_by("created_at")
+        .first()
+    )
+
+
+def live_units_at(location_id):
+    """One live unit per product at a branch, for the sales terminal's product cards."""
+    codes = (
+        UnitCode.objects.filter(location_id=location_id, status=UnitCode.Status.OPEN, quantity_remaining__gt=0)
+        .order_by("created_at")
+    )
+    seen = set()
+    live = []
+    for code in codes:
+        if code.product_id not in seen:
+            seen.add(code.product_id)
+            live.append(code)
+    return live
+
+
+def _require_live_unit(code, location):
+    live = live_unit_for(location, code.product)
+    if live is None or live.pk != code.pk:
+        suffix = f" Sell {live.code} first." if live else ""
+        raise ValidationError({"lines": f"{code.code} is not the unit on sale for {code.product.name}.{suffix}"})
+
+
+def create_sales_order(*, user, location_id, customer_name, lines, customer=None):
     """Rep attaches unit codes to a customer order. Stock is reserved until released."""
     _require(user, "create_sales_order")
     if not customer_name or not str(customer_name).strip():
@@ -417,6 +514,7 @@ def create_sales_order(*, user, location_id, customer_name, lines):
             reference=reference,
             location=location,
             customer_name=str(customer_name).strip(),
+            customer=customer,
             total_amount=Decimal("0.00"),
             created_by=user,
         )
@@ -432,15 +530,18 @@ def create_sales_order(*, user, location_id, customer_name, lines):
                 raise ValidationError({"lines": f"{code.code} is not open for sale."})
             if code.receipt_confirmed_at is None:
                 raise ValidationError({"lines": f"{code.code} has not been counted in yet."})
+            _require_live_unit(code, location)
             if quantity > code.available_quantity:
                 raise ValidationError({"lines": f"{code.code} has only {code.available_quantity} available."})
 
-            line_total = code.price * quantity
+            tier, unit_price = price_for_quantity(code, quantity)
+            line_total = unit_price * quantity
             SalesOrderLine.objects.create(
                 order=order,
                 unit_code=code,
                 quantity=quantity,
-                unit_price=code.price,
+                unit_price=unit_price,
+                pricing_tier=tier,
                 line_total=line_total,
             )
             code.quantity_reserved += quantity
@@ -546,53 +647,66 @@ def _cart_for_operator(user, cart_id, *, lock=False):
     return cart
 
 
-def open_cart(*, user, location_id, customer_name):
-    _require(user, "create_sales_order")
+def _customer_and_name(customer_id, customer_name):
+    """A registered customer buys under their account; a walk-in buys under the name given."""
+    from apps.accounts.models import CustomerProfile
+
+    if customer_id:
+        try:
+            profile = CustomerProfile.objects.select_related("user").get(pk=customer_id)
+        except (CustomerProfile.DoesNotExist, ValueError, ValidationError):
+            raise ValidationError({"customer_id": "Customer not found."})
+        return profile, profile.user.email
     if not customer_name or not str(customer_name).strip():
-        raise ValidationError({"customer_name": "Customer name is required."})
+        raise ValidationError({"customer_name": "Enter the customer's name, or choose a customer account."})
+    return None, str(customer_name).strip()
+
+
+def open_cart(*, user, location_id, customer_name="", customer_id=None):
+    _require(user, "create_sales_order")
+    customer, name = _customer_and_name(customer_id, customer_name)
     try:
         location = OrganizationalLocation.objects.get(pk=location_id)
     except (OrganizationalLocation.DoesNotExist, ValueError, ValidationError):
         raise ValidationError({"location_id": "Location not found."})
     _check_operational_access(user, location)
     return SalesCart.objects.create(
-        location=location, customer_name=str(customer_name).strip(), created_by=user
+        location=location, customer=customer, customer_name=name, created_by=user
     )
 
 
-def add_to_cart(*, user, cart_id, unit_code_id, quantity):
+def add_to_cart(*, user, cart_id, product_id, quantity):
+    """Add a product to the cart. It sells from the live unit for that product at the branch."""
+    from apps.products.models import Product
+
     quantity = _positive_int(quantity, "quantity")
     with transaction.atomic():
         cart = _cart_for_operator(user, cart_id, lock=True)
         if cart.status != SalesCart.Status.OPEN:
             raise ValidationError("This cart is no longer open.")
         try:
-            code = UnitCode.objects.get(pk=unit_code_id)
-        except (UnitCode.DoesNotExist, ValueError, ValidationError):
-            raise ValidationError({"unit_code_id": "Unit code not found."})
-        if code.location_id != cart.location_id:
-            raise ValidationError({"unit_code_id": f"{code.code} is not sold at this branch."})
-        if code.status != UnitCode.Status.OPEN:
-            raise ValidationError({"unit_code_id": f"{code.code} is not open for sale."})
+            product = Product.objects.get(pk=product_id)
+        except (Product.DoesNotExist, ValueError, ValidationError):
+            raise ValidationError({"product_id": "Product not found."})
+        code = live_unit_for(cart.location, product)
+        if code is None:
+            raise ValidationError({"product_id": f"{product.name} is not on sale at this branch right now."})
         if code.receipt_confirmed_at is None:
-            raise ValidationError({"unit_code_id": f"{code.code} has not been counted in yet."})
-        other_lines = cart.lines.exclude(unit_code=code).aggregate(total=Sum("quantity"))["total"] or 0
+            raise ValidationError({"product_id": f"{code.code} has not been counted in yet."})
         if quantity > code.available_quantity:
             raise ValidationError({"quantity": f"Only {code.available_quantity} available on {code.code}."})
-        SalesCartLine.objects.update_or_create(
-            cart=cart, unit_code=code, defaults={"quantity": quantity}
-        )
+        SalesCartLine.objects.update_or_create(cart=cart, product=product, defaults={"quantity": quantity})
     return cart
 
 
-def remove_from_cart(*, user, cart_id, unit_code_id):
+def remove_from_cart(*, user, cart_id, product_id):
     with transaction.atomic():
         cart = _cart_for_operator(user, cart_id, lock=True)
         if cart.status != SalesCart.Status.OPEN:
             raise ValidationError("This cart is no longer open.")
-        deleted, _ = cart.lines.filter(unit_code_id=unit_code_id).delete()
+        deleted, _ = cart.lines.filter(product_id=product_id).delete()
         if not deleted:
-            raise ValidationError({"unit_code_id": "That unit code is not in this cart."})
+            raise ValidationError({"product_id": "That product is not in this cart."})
     return cart
 
 
@@ -600,23 +714,37 @@ def cart_summary(user, cart_id):
     cart = _cart_for_operator(user, cart_id)
     lines = []
     total = Decimal("0.00")
-    for line in cart.lines.select_related("unit_code__product", "unit_code__unit_of_measure"):
-        line_total = line.unit_code.price * line.quantity
+    for line in cart.lines.select_related("product"):
+        code = live_unit_for(cart.location, line.product)
+        if code is None:
+            lines.append({
+                "product_id": str(line.product_id), "product": line.product.name,
+                "unit_code": None, "unit": None, "quantity": line.quantity, "available": 0,
+                "pricing_tier": None, "unit_price": None, "line_total": None,
+                "problem": "Not on sale at this branch right now.",
+            })
+            continue
+        tier, unit_price = price_for_quantity(code, line.quantity)
+        line_total = unit_price * line.quantity
         total += line_total
         lines.append({
-            "unit_code": line.unit_code.code,
-            "product": line.unit_code.product.name,
-            "unit": line.unit_code.unit_of_measure.code,
+            "product_id": str(line.product_id),
+            "product": line.product.name,
+            "unit_code": code.code,
+            "unit": code.unit_of_measure.code,
             "quantity": line.quantity,
-            "available": line.unit_code.available_quantity,
-            "unit_price": str(line.unit_code.price),
+            "available": code.available_quantity,
+            "pricing_tier": tier,
+            "unit_price": str(unit_price),
             "line_total": str(line_total),
+            "problem": None,
         })
     return {
         "id": str(cart.pk),
         "status": cart.status,
         "location": cart.location.code,
         "customer_name": cart.customer_name,
+        "customer_id": str(cart.customer_id) if cart.customer_id else None,
         "lines": lines,
         "total_amount": str(total),
     }
@@ -630,14 +758,23 @@ def checkout_cart(*, user, cart_id):
         cart = _cart_for_operator(user, cart_id, lock=True)
         if cart.status != SalesCart.Status.OPEN:
             raise ValidationError("This cart has already been checked out.")
-        lines = list(cart.lines.select_related("unit_code"))
+        lines = list(cart.lines.select_related("product"))
         if not lines:
             raise ValidationError("Add at least one product to the cart.")
+        order_lines = []
+        for line in lines:
+            code = live_unit_for(cart.location, line.product)
+            if code is None:
+                raise ValidationError(
+                    f"{line.product.name} is no longer on sale at this branch. Remove it from the cart."
+                )
+            order_lines.append({"unit_code_id": str(code.pk), "quantity": line.quantity})
         order = create_sales_order(
             user=user,
             location_id=cart.location_id,
             customer_name=cart.customer_name,
-            lines=[{"unit_code_id": str(line.unit_code_id), "quantity": line.quantity} for line in lines],
+            customer=cart.customer,
+            lines=order_lines,
         )
         issue_virtual_account(order)
         notify_location_group(

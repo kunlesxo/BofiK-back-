@@ -27,6 +27,7 @@ class PurchaseBase(TestCase):
         self.unit, _ = UnitOfMeasure.objects.get_or_create(code="BAG", defaults={"name": "Bag"})
         self.procurement, _ = self.make_staff("procure@bofik.com", "Procurement Officer", "BOF-P-1")
         self.finance, _ = self.make_staff("finance@bofik.com", "Finance Manager", "BOF-F-1")
+        self.ops, _ = self.make_staff("ops@bofik.com", "Operations Manager", "BOF-O-1")
         self.tech, _ = self.make_staff("tech@bofik.com", "Technology Room", "BOF-T-1")
         stock_user, stock_profile = self.make_staff("stock@bofik.com", "Stock Officer", "BOF-S-1")
         self.stock = stock_user
@@ -106,13 +107,46 @@ class PurchaseTests(PurchaseBase):
 
 
 class PriceSubmissionTests(PurchaseBase):
-    def test_finance_submits_price_and_technology_room_is_notified(self):
+    def test_finance_submits_price_and_operations_manager_is_asked_to_approve(self):
         purchase = self.record()
         submission = services.submit_price(user=self.finance, purchase_id=purchase.pk, selling_price="1000.00")
         self.assertEqual(submission.status, PriceSubmission.Status.SUBMITTED)
         self.assertTrue(
-            Notification.objects.filter(recipient=self.tech, event_type="price_submitted").exists()
+            Notification.objects.filter(recipient=self.ops, event_type="price_awaiting_approval").exists()
         )
+
+    def test_price_is_not_active_until_approved(self):
+        purchase = self.record()
+        submission = services.submit_price(user=self.finance, purchase_id=purchase.pk, selling_price="1000.00")
+        self.assertEqual(services.approve_price(user=self.ops, submission_id=submission.pk).status,
+                         PriceSubmission.Status.APPROVED)
+
+    def test_submitter_cannot_approve_own_price(self):
+        from django.contrib.auth.models import Group
+        purchase = self.record()
+        self.ops.groups.add(Group.objects.get(name="Finance Manager"))  # can submit as well as approve
+        submission = services.submit_price(user=self.ops, purchase_id=purchase.pk, selling_price="1000.00")
+        with self.assertRaises(ValidationError):
+            services.approve_price(user=self.ops, submission_id=submission.pk)
+
+    def test_approving_a_new_price_supersedes_the_old_one(self):
+        purchase = self.record()
+        first = services.submit_price(user=self.finance, purchase_id=purchase.pk, selling_price="1000.00")
+        services.approve_price(user=self.ops, submission_id=first.pk)
+        second = services.submit_price(user=self.finance, purchase_id=purchase.pk, selling_price="1100.00")
+        services.approve_price(user=self.ops, submission_id=second.pk)
+        first.refresh_from_db()
+        self.assertEqual(first.status, PriceSubmission.Status.SUPERSEDED)
+
+    def test_rejected_price_needs_a_reason_and_never_becomes_active(self):
+        purchase = self.record()
+        submission = services.submit_price(user=self.finance, purchase_id=purchase.pk, selling_price="1000.00")
+        with self.assertRaises(ValidationError):
+            services.reject_price(user=self.ops, submission_id=submission.pk, reason="")
+        rejected = services.reject_price(user=self.ops, submission_id=submission.pk, reason="Cost is wrong")
+        self.assertEqual(rejected.status, PriceSubmission.Status.REJECTED)
+        with self.assertRaises(ValidationError):
+            services.approve_price(user=self.ops, submission_id=submission.pk)
 
     def test_technology_room_cannot_submit_price(self):
         purchase = self.record()
@@ -133,10 +167,16 @@ class PriceSubmissionTests(PurchaseBase):
         self.assertEqual(second.status, PriceSubmission.Status.SUBMITTED)
 
 
+def approved_price(test, purchase, price="1000.00"):
+    """Finance submits a price for the purchase and the operations manager approves it."""
+    submission = services.submit_price(user=test.finance, purchase_id=purchase.pk, selling_price=price)
+    return services.approve_price(user=test.ops, submission_id=submission.pk)
+
+
 class UnitCodeFromPurchaseTests(PurchaseBase):
     def test_unit_code_takes_cost_and_price_from_purchase_and_submission(self):
         purchase = self.record(quantity=100, total="90000.00")
-        price = services.submit_price(user=self.finance, purchase_id=purchase.pk, selling_price="1000.00")
+        price = approved_price(self, purchase)
         code = unit_services.create_unit_code(
             user=self.tech, purchase_id=purchase.pk, price_submission_id=price.pk,
             location_id=self.branch_a.pk, quantity=40,
@@ -151,7 +191,7 @@ class UnitCodeFromPurchaseTests(PurchaseBase):
 
     def test_cannot_allocate_more_than_the_purchase(self):
         purchase = self.record(quantity=100)
-        price = services.submit_price(user=self.finance, purchase_id=purchase.pk, selling_price="1000.00")
+        price = approved_price(self, purchase)
         with self.assertRaises(ValidationError):
             unit_services.create_unit_code(
                 user=self.tech, purchase_id=purchase.pk, price_submission_id=price.pk,
@@ -170,7 +210,7 @@ class UnitCodeFromPurchaseTests(PurchaseBase):
 
     def test_two_branches_share_one_purchase_and_keep_its_cost(self):
         purchase = self.record(quantity=100, total="90000.00")
-        price = services.submit_price(user=self.finance, purchase_id=purchase.pk, selling_price="1000.00")
+        price = approved_price(self, purchase)
         a = unit_services.create_unit_code(user=self.tech, purchase_id=purchase.pk,
                                            price_submission_id=price.pk, location_id=self.branch_a.pk, quantity=60)
         b = unit_services.create_unit_code(user=self.tech, purchase_id=purchase.pk,
@@ -181,7 +221,7 @@ class UnitCodeFromPurchaseTests(PurchaseBase):
 
     def test_transfer_carries_purchase_link_and_cost_forward(self):
         purchase = self.record(quantity=100, total="90000.00")
-        price = services.submit_price(user=self.finance, purchase_id=purchase.pk, selling_price="1000.00")
+        price = approved_price(self, purchase)
         source = unit_services.create_unit_code(user=self.tech, purchase_id=purchase.pk,
                                                 price_submission_id=price.pk, location_id=self.branch_a.pk, quantity=50)
         unit_services.confirm_receipt(user=self.stock, unit_code_id=source.pk, counted_quantity=50)
@@ -216,7 +256,8 @@ class PurchaseApiTests(PurchaseBase):
 
     def test_finance_price_appears_on_purchase(self):
         purchase = self.record()
-        services.submit_price(user=self.finance, purchase_id=purchase.pk, selling_price="1000.00")
+        submission = services.submit_price(user=self.finance, purchase_id=purchase.pk, selling_price="1000.00")
+        services.approve_price(user=self.ops, submission_id=submission.pk)
         self.client.force_authenticate(user=self.finance)
         body = self.client.get("/api/v1/purchases/purchases/").json()
         self.assertEqual(body[0]["active_price"]["selling_price"], "1000.00")

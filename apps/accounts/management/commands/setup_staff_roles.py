@@ -69,6 +69,7 @@ PURCHASE_PERMISSION_CODES = {
     "create_supplier",
     "create_purchase",
     "submit_price",
+    "approve_price_submission",
     "view_purchases",
 }
 
@@ -248,6 +249,7 @@ ROLE_PERMISSIONS = {
     ],
 
     "Operations Manager": [
+        "approve_price_submission",
         "approve_stock_adjustment",
         "view_all_unit_codes",
         "view_unit_codes",
