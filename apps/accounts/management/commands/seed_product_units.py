@@ -19,6 +19,12 @@ class Command(BaseCommand):
                 "symbol": "BAG",
                 "decimal_places": 0,
             },
+            {
+                "code": "KEG",
+                "name": "Keg",
+                "symbol": "KEG",
+                "decimal_places": 0,
+            },
         ]
 
         for unit in units:
@@ -32,6 +38,6 @@ class Command(BaseCommand):
 
         self.stdout.write(
             self.style.SUCCESS(
-                "Carton and Bag units are ready."
+                "Carton, Bag and Keg units are ready."
             )
         )

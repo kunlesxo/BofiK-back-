@@ -32,7 +32,12 @@ class UnitCodeSerializer(serializers.ModelSerializer):
         ]
 
     def get_product(self, obj):
-        return {"id": str(obj.product_id), "name": obj.product.name}
+        return {
+            "id": str(obj.product_id),
+            "name": obj.product.name,
+            "pack_size": obj.product.pack_size,
+            "image_url": obj.product.image_url(self.context.get("request")),
+        }
 
     def get_location(self, obj):
         return {"id": str(obj.location_id), "code": obj.location.code, "name": obj.location.name}
@@ -250,7 +255,12 @@ class UnitCodeRecordSerializer(serializers.ModelSerializer):
         ]
 
     def get_product(self, obj):
-        return {"id": str(obj.product_id), "name": obj.product.name}
+        return {
+            "id": str(obj.product_id),
+            "name": obj.product.name,
+            "pack_size": obj.product.pack_size,
+            "image_url": obj.product.image_url(self.context.get("request")),
+        }
 
     def get_location(self, obj):
         return {

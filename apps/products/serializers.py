@@ -89,6 +89,8 @@ class ProductSerializer(serializers.ModelSerializer):
         read_only=True,
     )
 
+    image_url = serializers.SerializerMethodField()
+
     created_by_email = serializers.EmailField(
         source="created_by.email",
         read_only=True,
@@ -104,6 +106,8 @@ class ProductSerializer(serializers.ModelSerializer):
             "barcode",
             "name",
             "description",
+            "pack_size",
+            "image_url",
             "wholesale_price",
             "retail_price",
             "image",
@@ -129,6 +133,9 @@ class ProductSerializer(serializers.ModelSerializer):
             "updated_at",
         ]
 
+    def get_image_url(self, obj):
+        return obj.image_url(self.context.get("request"))
+
     def validate_brand(self, value):
         if value is None or not value.is_active:
             raise serializers.ValidationError(
@@ -137,9 +144,9 @@ class ProductSerializer(serializers.ModelSerializer):
         return value
 
     def validate_base_unit(self, value):
-        if value.code not in {"CARTON", "BAG"}:
+        if value.code not in {"CARTON", "BAG", "KEG"}:
             raise serializers.ValidationError(
-                "Only Carton and Bag are approved product units."
+                "Only Carton, Bag and Keg are approved product units."
             )
 
         if not value.is_active:
