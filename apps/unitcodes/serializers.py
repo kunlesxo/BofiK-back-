@@ -129,16 +129,17 @@ class SalesOrderSerializer(serializers.ModelSerializer):
 
 class CartCreateSerializer(serializers.Serializer):
     location_id = serializers.UUIDField()
-    customer_name = serializers.CharField(max_length=255)
+    customer_id = serializers.UUIDField(required=False, allow_null=True, default=None)
+    customer_name = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
 
 
 class CartLineSerializer(serializers.Serializer):
-    unit_code_id = serializers.UUIDField()
+    product_id = serializers.UUIDField()
     quantity = serializers.IntegerField(min_value=1)
 
 
 class CartRemoveSerializer(serializers.Serializer):
-    unit_code_id = serializers.UUIDField()
+    product_id = serializers.UUIDField()
 
 
 class SalesOrderCreateSerializer(serializers.Serializer):

@@ -102,7 +102,7 @@ class PaymentBase(TestCase):
     def checkout(self, lines):
         cart = unit_services.open_cart(user=self.sales, location_id=self.branch.pk, customer_name="Mama Chidi")
         for code, qty in lines:
-            unit_services.add_to_cart(user=self.sales, cart_id=cart.pk, unit_code_id=code.pk, quantity=qty)
+            unit_services.add_to_cart(user=self.sales, cart_id=cart.pk, product_id=code.product_id, quantity=qty)
         return unit_services.checkout_cart(user=self.sales, cart_id=cart.pk)
 
     def credit(self, order, amount=None, reference=None):
@@ -132,7 +132,7 @@ class CheckoutAndAccountTests(PaymentBase):
 
     def test_checkout_uses_the_price_at_checkout_time(self):
         cart = unit_services.open_cart(user=self.sales, location_id=self.branch.pk, customer_name="A")
-        unit_services.add_to_cart(user=self.sales, cart_id=cart.pk, unit_code_id=self.semo.pk, quantity=5)
+        unit_services.add_to_cart(user=self.sales, cart_id=cart.pk, product_id=self.semo.product_id, quantity=5)
         self.semo.price = Decimal("1200.00")
         self.semo.save()
         order = unit_services.checkout_cart(user=self.sales, cart_id=cart.pk)
@@ -143,11 +143,11 @@ class CheckoutAndAccountTests(PaymentBase):
         far = self.make_code("Other Semovita", "1000.00", 5, location=other)
         cart = unit_services.open_cart(user=self.sales, location_id=self.branch.pk, customer_name="A")
         with self.assertRaises(ValidationError):
-            unit_services.add_to_cart(user=self.sales, cart_id=cart.pk, unit_code_id=far.pk, quantity=1)
+            unit_services.add_to_cart(user=self.sales, cart_id=cart.pk, product_id=far.product_id, quantity=1)
 
     def test_checked_out_cart_cannot_be_checked_out_again(self):
         cart = unit_services.open_cart(user=self.sales, location_id=self.branch.pk, customer_name="A")
-        unit_services.add_to_cart(user=self.sales, cart_id=cart.pk, unit_code_id=self.semo.pk, quantity=1)
+        unit_services.add_to_cart(user=self.sales, cart_id=cart.pk, product_id=self.semo.product_id, quantity=1)
         unit_services.checkout_cart(user=self.sales, cart_id=cart.pk)
         with self.assertRaises(ValidationError):
             unit_services.checkout_cart(user=self.sales, cart_id=cart.pk)

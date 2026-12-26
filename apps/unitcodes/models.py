@@ -227,6 +227,13 @@ class SalesOrder(models.Model):
         related_name="sales_orders",
     )
     customer_name = models.CharField(max_length=255)
+    customer = models.ForeignKey(
+        "accounts.CustomerProfile",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="unit_sales_orders",
+    )
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
     total_amount = models.DecimalField(max_digits=14, decimal_places=2)
     created_by = models.ForeignKey(
@@ -289,7 +296,7 @@ class SalesOrderLine(models.Model):
 
 
 class SalesCart(models.Model):
-    """A customer's basket at one branch. Each line is one unit code. Checkout creates one order."""
+    """A customer's basket at one branch. Each line is one product, sold from the unit on sale for it. Checkout creates one order."""
 
     class Status(models.TextChoices):
         OPEN = "OPEN", "Open"
@@ -301,6 +308,13 @@ class SalesCart(models.Model):
         "locations.OrganizationalLocation", on_delete=models.PROTECT, related_name="sales_carts"
     )
     customer_name = models.CharField(max_length=255)
+    customer = models.ForeignKey(
+        "accounts.CustomerProfile",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="unit_sales_carts",
+    )
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.OPEN)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_carts"
@@ -316,14 +330,16 @@ class SalesCart(models.Model):
 
 
 class SalesCartLine(models.Model):
+    """One product in a cart. The unit it sells from is the live unit for that product at the branch."""
+
     cart = models.ForeignKey(SalesCart, on_delete=models.CASCADE, related_name="lines")
-    unit_code = models.ForeignKey(UnitCode, on_delete=models.PROTECT, related_name="cart_lines")
+    product = models.ForeignKey("products.Product", on_delete=models.PROTECT, related_name="cart_lines")
     quantity = models.PositiveIntegerField()
 
     class Meta:
         constraints = [
             models.CheckConstraint(condition=Q(quantity__gt=0), name="cart_line_quantity_positive"),
-            models.UniqueConstraint(fields=["cart", "unit_code"], name="one_cart_line_per_code"),
+            models.UniqueConstraint(fields=["cart", "product"], name="one_cart_line_per_product"),
         ]
 
 

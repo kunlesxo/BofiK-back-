@@ -61,6 +61,9 @@ class UnitCodeListCreateView(APIView):
             qs = qs.filter(product_id=params["product"])
         if params.get("status"):
             qs = qs.filter(status=params["status"])
+        if params.get("live") in ("1", "true") and params.get("location"):
+            # The sales terminal shows one card per product: the unit on sale now.
+            qs = qs.filter(pk__in=[code.pk for code in services.live_units_at(params["location"])])
         return Response(UnitCodeSerializer(qs, many=True).data)
 
     def post(self, request):

@@ -24,7 +24,7 @@ class ReceivingTests(UnitCodeBase):
             services.add_to_cart(
                 user=self.sales_a, cart_id=services.open_cart(
                     user=self.sales_a, location_id=self.branch_a.pk, customer_name="A").pk,
-                unit_code_id=code.pk, quantity=5,
+                product_id=code.product_id, quantity=5,
             )
 
     def test_full_count_makes_stock_sellable(self):
