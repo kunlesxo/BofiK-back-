@@ -1,0 +1,197 @@
+sku,brand,name,category,base_unit,pack_size,notes
+MP-IND-001,Indomie,Indomie Regular Chicken,Instant Noodles,Carton,40 x 70g,Standard 70g retail packs
+MP-IND-002,Indomie,Indomie Onion Chicken,Instant Noodles,Carton,40 x 70g,Standard 70g onion flavor
+MP-IND-003,Indomie,Indomie Super Pack Chicken,Instant Noodles,Carton,40 x 120g,120g medium packs
+MP-IND-004,Indomie,Indomie Super Pack Onion Chicken,Instant Noodles,Carton,40 x 120g,120g onion flavor
+MP-IND-005,Indomie,Indomie Hungryman,Instant Noodles,Carton,24 x 180g,180g jumbo packs
+MP-IND-006,Indomie,Indomie Bellefull,Instant Noodles,Carton,16 x 280g,280g/305g family packs
+MP-IND-007,Indomie,Indomie Oriental Fried,Instant Noodles,Carton,40 x 100g,100g stir-fry flavor
+MP-IND-008,Indomie,Indomie Chicken Pepper Soup,Instant Noodles,Carton,40 x 100g,100g pepper soup flavor
+MP-IND-009,Indomie,Indomie Crayfish,Instant Noodles,Carton,40 x 100g,100g crayfish flavor
+MP-IND-010,Indomie,Indomie Relish Chicken Extravaganza,Instant Noodles,Carton,24 x 140g,Premium relish pack
+MP-MIN-001,Minimie,Minimie Instant Noodles Chicken,Instant Noodles,Carton,40 x 70g,70g regular chicken
+MP-MIN-002,Minimie,Minimie Instant Noodles Super Pack,Instant Noodles,Carton,40 x 120g,120g super pack
+MP-MIN-003,Minimie,Minimie Instant Noodles Naija Pepper,Instant Noodles,Carton,40 x 70g,70g pepper flavor
+MP-MIN-004,Minimie,Minimie Instant Noodles Party Jollof,Instant Noodles,Carton,40 x 70g,70g jollof flavor
+MP-MIN-005,Minimie,Minimie Pasta Spaghetti,Pasta,Carton,20 x 500g,10kg master carton
+MP-MIN-006,Minimie,Minimie Pasta Twists Macaroni,Pasta,Carton,20 x 476g,Twist macaroni
+MP-MIN-007,Minimie,Minimie Pasta Elbows Macaroni,Pasta,Carton,20 x 476g,Elbow macaroni
+MP-PWR-001,Power Pasta,Power Pasta Spaghetti,Pasta,Carton,20 x 475g,Also packed as 20 x 500g
+MP-PWR-002,Power Pasta,Power Pasta Twist Macaroni,Pasta,Carton,20 x 475g,Twist macaroni
+MP-PPR-001,Pure Prima,Pure Prima Semolina (1kg Bale),Semolina & Swallow,Bag,10 x 1kg,10kg outer bale
+MP-PPR-002,Pure Prima,Pure Prima Semolina (2kg Bale),Semolina & Swallow,Bag,5 x 2kg,10kg outer bale
+MP-PPR-003,Pure Prima,Pure Prima Semolina (5kg Bale),Semolina & Swallow,Bag,2 x 5kg,10kg outer bale
+MP-PPR-004,Pure Prima,Pure Prima Semolina (10kg Sack),Semolina & Swallow,Bag,10kg,Single 10kg sack
+MP-OIL-001,Power Oil,Power Oil Pure Vegetable Oil (25L Keg),Cooking Oil,Keg,25L,Bulk 25-litre jerrycan
+MP-OIL-002,Power Oil,Power Oil Pure Vegetable Oil (10L Keg),Cooking Oil,Keg,10L,10-litre jerrycan
+MP-OIL-003,Power Oil,Power Oil Pure Vegetable Oil (5L Carton),Cooking Oil,Carton,4 x 5L,Carton of 4 x 5L bottles
+MP-OIL-004,Power Oil,Power Oil Pure Vegetable Oil (3L Carton),Cooking Oil,Carton,6 x 3L,Carton of 6 x 3L bottles
+MP-OIL-005,Power Oil,Power Oil Pure Vegetable Oil (1.4L Carton),Cooking Oil,Carton,12 x 1.4L,Carton of 12 bottles
+MP-OIL-006,Power Oil,Power Oil Pure Vegetable Oil (750ml Carton),Cooking Oil,Carton,12 x 750ml,Carton of 12 bottles
+MP-OIL-007,Power Oil,Power Oil Pure Vegetable Oil (45ml Sachets),Cooking Oil,Carton,100 x 45ml,Retail sachet carton
+MP-OIL-008,Emperor,Emperor Vegetable Oil (25L Keg),Cooking Oil,Keg,25L,Bulk 25-litre jerrycan
+MP-SNK-001,Minimie,Minimie Chinchin (45g Carton),Snacks,Carton,24 x 45g,24 retail pouches
+MP-SNK-002,Minimie,Minimie Chinchin (75g Carton),Snacks,Carton,24 x 75g,24 medium pouches
+MP-SNK-003,Minimie,Minimie Chinchin (330g Jars),Snacks,Carton,6 x 330g,6 family jars
+MP-SNK-004,Munch It,Munch It Corn Snacks (25g Carton),Snacks,Carton,48 x 25g,48 retail packs
+MP-SNK-005,Munch It,Munch It Corn Snacks (45g Carton),Snacks,Carton,24 x 45g,24 medium packs
+MP-CER-001,Kellogg's,Kellogg's Corn Flakes (35g Sachets),Breakfast Cereals,Carton,48 x 35g,Retail sachet carton
+MP-CER-002,Kellogg's,Kellogg's Corn Flakes (300g Box),Breakfast Cereals,Carton,12 x 300g,12 retail boxes
+MP-CER-003,Kellogg's,Kellogg's Coco Pops (35g Sachets),Breakfast Cereals,Carton,48 x 35g,Retail sachet carton
+MP-CER-004,Kellogg's,Kellogg's Coco Pops (350g Box),Breakfast Cereals,Carton,12 x 350g,12 retail boxes
+MP-CER-005,Kellogg's,Kellogg's Go Grains (35g Sachets),Breakfast Cereals,Carton,48 x 35g,Retail sachet carton
+MP-DRY-001,Dano,Dano Cool Cow Milk (12g Sachets),Dairy & Beverages,Carton,210 x 12g,Retail sachet master carton
+MP-DRY-002,Dano,Dano Full Cream Milk (14g Sachets),Dairy & Beverages,Carton,210 x 14g,Retail sachet master carton
+MP-DRY-003,Dano,Dano Full Cream Milk (350g Refill),Dairy & Beverages,Carton,12 x 350g,12 refill pouches
+MP-DRY-004,Dano,Dano Full Cream Milk (800g Refill),Dairy & Beverages,Carton,6 x 800g,6 family refill pouches
+MP-DRK-001,Goodlife Magik,Goodlife Magik Fruit Drink (350ml),Beverages,Carton,12 x 350ml,PET bottle pack
+MP-HMC-001,Hypo,Hypo Bleach (40ml Sachets),Home Care,Carton,144 x 40ml,Retail sachet carton
+MP-HMC-002,Hypo,Hypo Bleach (500ml Bottles),Home Care,Carton,12 x 500ml,12 bottles
+MP-HMC-003,Hypo,Hypo Bleach (1L Bottles),Home Care,Carton,12 x 1L,12 x 1-litre bottles
+MP-PRC-001,Colgate,Colgate Toothpaste (30g Tubes),Personal Care,Carton,72 x 30g,Small retail tubes
+MP-PRC-002,Colgate,Colgate Toothpaste (65g Tubes),Personal Care,Carton,48 x 65g,Medium retail tubes
+MP-PRC-003,Colgate,Colgate Toothpaste (150g Tubes),Personal Care,Carton,36 x 150g,Family tubes
+CF-FLR-001,Mama Gold,Mama Gold Wheat Flour,Wheat & Bakery Flour,Bag,50kg,50kg commercial bakery sack
+CF-FLR-002,Mix & Bake,Mix & Bake Superb Flour,Wheat & Bakery Flour,Bag,50kg,50kg bakery sack
+CF-FLR-003,Bakewell,Bakewell Flour,Wheat & Bakery Flour,Bag,50kg,50kg bakery sack
+CF-FLR-004,Supreme,Supreme Flour,Wheat & Bakery Flour,Bag,50kg,50kg bakery sack
+CF-FLR-005,Supreme,Supreme Lite Flour,Wheat & Bakery Flour,Bag,50kg,50kg bakery sack
+CF-FLR-006,Supreme,Supreme Noodle Flour,Wheat & Bakery Flour,Bag,50kg,Industrial noodle flour
+CF-FLR-007,Crown,Crown Premium Flour,Wheat & Bakery Flour,Bag,50kg,50kg bakery sack
+CF-SEM-001,Mama Gold,Mama Gold Semolina (1kg Bale),Semolina & Swallow,Bag,10 x 1kg,10kg outer bale
+CF-SEM-002,Mama Gold,Mama Gold Semolina (2kg Bale),Semolina & Swallow,Bag,5 x 2kg,10kg outer bale
+CF-SEM-003,Mama Gold,Mama Gold Semolina (5kg Bale),Semolina & Swallow,Bag,2 x 5kg,10kg outer bale
+CF-SEM-004,Mama Gold,Mama Gold Semolina (10kg Sack),Semolina & Swallow,Bag,10kg,Single 10kg sack
+CF-SEM-005,Supreme,Supreme Semolina (1kg Bale),Semolina & Swallow,Bag,10 x 1kg,10kg outer bale
+CF-SEM-006,Supreme,Supreme Semolina (2kg Bale),Semolina & Swallow,Bag,5 x 2kg,10kg outer bale
+CF-SEM-007,Supreme,Supreme Semolina (5kg Bale),Semolina & Swallow,Bag,2 x 5kg,10kg outer bale
+CF-SEM-008,Supreme,Supreme Semolina (10kg Sack),Semolina & Swallow,Bag,10kg,Single 10kg sack
+CF-SEM-009,Crown,Crown Tuwovita (10kg Bale),Semolina & Swallow,Bag,10 x 1kg,Also packed as 5 x 2kg / 10kg
+CF-PST-001,Crown,Crown Premium Spaghetti,Pasta,Carton,20 x 500g,10kg master carton
+CF-PST-002,Crown,Crown Premium Slim Spaghetti,Pasta,Carton,20 x 500g,Thin spaghetti carton
+CF-PST-003,Crown,Crown Premium Macaroni,Pasta,Carton,20 x 500g,10kg master carton
+CF-PST-004,Mama's Pride,Mama's Pride Spaghetti,Pasta,Carton,20 x 500g,10kg master carton
+OL-RIC-001,Mama's Pride,Mama's Pride Parboiled Rice (50kg),Rice,Bag,50kg,50kg Nigerian parboiled rice
+OL-RIC-002,Mama's Pride,Mama's Pride Parboiled Rice (25kg),Rice,Bag,25kg,25kg bag
+OL-RIC-003,Mama's Pride,Mama's Pride Parboiled Rice (10kg),Rice,Bag,10kg,10kg bag
+OL-RIC-004,Mama's Choice,Mama's Choice Parboiled Rice (50kg),Rice,Bag,50kg,50kg bag
+OL-RIC-005,Mama's Choice,Mama's Choice Parboiled Rice (25kg),Rice,Bag,25kg,25kg bag
+OL-RIC-006,Royal Stallion,Royal Stallion Parboiled Rice (50kg),Rice,Bag,50kg,50kg bag
+OL-RIC-007,Sauce,Sauce Parboiled Rice (50kg),Rice,Bag,50kg,50kg bag
+OL-OIL-001,Mama's Pride,Mama's Pride Soya Bean Oil (25L Keg),Cooking Oil,Keg,25L,Bulk 25-litre jerrycan
+OL-OIL-002,Mama's Pride,Mama's Pride Soya Bean Oil (5L Carton),Cooking Oil,Carton,4 x 5L,4 x 5L bottles
+OL-OIL-003,Mama's Pride,Mama's Pride Soya Bean Oil (3L Carton),Cooking Oil,Carton,6 x 3L,6 x 3L bottles
+OL-FED-001,Chickun,Chickun Poultry Feed,Animal & Fish Feed,Bag,25kg,Poultry feed sack
+OL-FED-002,Ultima,Ultima Fish Feed,Animal & Fish Feed,Bag,15kg,Extruded fish feed sack
+DG-SUG-001,Dangote,Dangote Refined White Sugar (50kg),Sugar,Bag,50kg,50kg bulk granulated sugar
+DG-SUG-002,Dangote,Dangote Retail Sugar (500g Bale),Sugar,Bag,20 x 500g,10kg retail pack bale
+DG-SUG-003,Dangote,Dangote Retail Sugar (1kg Bale),Sugar,Bag,10 x 1kg,10kg retail pack bale
+DG-SLT-001,Dangote,Dangote Edible Table Salt (500g Bag),Salt & Seasonings,Bag,50 x 500g,25kg outer sack
+DG-SLT-002,Dangote,Dangote Edible Table Salt (1kg Bag),Salt & Seasonings,Bag,25 x 1kg,25kg outer sack
+DG-SLT-003,Dangote,Dangote Bulk Industrial Salt (50kg),Salt & Seasonings,Bag,50kg,50kg bulk salt sack
+DG-SEA-001,DanQ,DanQ Seasoning Cubes,Salt & Seasonings,Carton,20 x 100 cubes,Wholesale seasoning carton
+DG-SEA-002,Dangote,Dangote Stew Mix (Sachet Strips),Salt & Seasonings,Carton,24 strips x 10 sachets,Sachet strip carton (verify exact strip count on box)
+DG-SEA-003,Dangote,Dangote Curry Powder (Sachet Strips),Salt & Seasonings,Carton,24 strips x 10 sachets,Sachet strip carton (verify exact strip count on box)
+DG-FLR-001,Dangote,Dangote Bread Flour,Wheat & Bakery Flour,Bag,50kg,Managed via CFM/Olam
+DG-FLR-002,Dangote,Dangote Confectionery Flour,Wheat & Bakery Flour,Bag,50kg,Managed via CFM/Olam
+DG-SEM-001,Dangote,Dangote Semolina (1kg Bale),Semolina & Swallow,Bag,10 x 1kg,10kg outer bale
+DG-SEM-002,Dangote,Dangote Semolina (2kg Bale),Semolina & Swallow,Bag,5 x 2kg,10kg outer bale
+DG-SEM-003,Dangote,Dangote Semolina (5kg Bale),Semolina & Swallow,Bag,2 x 5kg,10kg outer bale
+DG-SEM-004,Dangote,Dangote Semolina (10kg Sack),Semolina & Swallow,Bag,10kg,Single 10kg sack
+DG-PST-001,Dangote,Dangote Spaghetti,Pasta,Carton,20 x 500g,10kg master carton
+FM-FLR-001,Golden Penny,Golden Penny Prime Flour,Wheat & Bakery Flour,Bag,50kg,50kg commercial bakery sack
+FM-FLR-002,Golden Penny,Golden Penny Confectionery Flour,Wheat & Bakery Flour,Bag,50kg,50kg pastry/cake sack
+FM-FLR-003,Golden Penny,Golden Penny Easy Bake Flour,Wheat & Bakery Flour,Bag,50kg,50kg bakery sack
+FM-SEM-001,Golden Penny,Golden Penny Semovita (500g Bale),Semolina & Swallow,Bag,20 x 500g,10kg outer bale
+FM-SEM-002,Golden Penny,Golden Penny Semovita (1kg Bale),Semolina & Swallow,Bag,10 x 1kg,10kg outer bale
+FM-SEM-003,Golden Penny,Golden Penny Semovita (2kg Bale),Semolina & Swallow,Bag,5 x 2kg,10kg outer bale
+FM-SEM-004,Golden Penny,Golden Penny Semovita (2.5kg Bale),Semolina & Swallow,Bag,4 x 2.5kg,10kg outer bale
+FM-SEM-005,Golden Penny,Golden Penny Semovita (5kg Bale),Semolina & Swallow,Bag,2 x 5kg,10kg outer bale
+FM-SEM-006,Golden Penny,Golden Penny Semovita (10kg Sack),Semolina & Swallow,Bag,10kg,Single 10kg sack
+FM-SEM-007,Auntie B,Auntie B Semolina (1kg Bale),Semolina & Swallow,Bag,10 x 1kg,10kg outer bale
+FM-SEM-008,Auntie B,Auntie B Semolina (2kg Bale),Semolina & Swallow,Bag,5 x 2kg,10kg outer bale
+FM-SEM-009,Auntie B,Auntie B Semolina (5kg Bale),Semolina & Swallow,Bag,2 x 5kg,10kg outer bale
+FM-SEM-010,Auntie B,Auntie B Semolina (10kg Sack),Semolina & Swallow,Bag,10kg,Single 10kg sack
+FM-SEM-011,Golden Penny,Golden Penny Masavita (1kg Bale),Semolina & Swallow,Bag,10 x 1kg,10kg outer bale
+FM-SEM-012,Golden Penny,Golden Penny Masavita (2kg Bale),Semolina & Swallow,Bag,5 x 2kg,10kg outer bale
+FM-GAR-001,Golden Penny,Golden Penny Garri (1kg Bale),Semolina & Swallow,Bag,10 x 1kg,Yellow/White garri bale
+FM-GAR-002,Golden Penny,Golden Penny Garri (50kg Sack),Semolina & Swallow,Bag,50kg,Bulk 50kg garri sack
+FM-PST-001,Golden Penny,Golden Penny Spaghetti (Regular),Pasta,Carton,20 x 500g,10kg master carton
+FM-PST-002,Golden Penny,Golden Penny Spaghettini (Slim),Pasta,Carton,20 x 500g,Slim spaghetti carton
+FM-PST-003,Golden Penny,Golden Penny Macaroni,Pasta,Carton,20 x 500g,10kg master carton
+FM-PST-004,Golden Penny,Golden Penny Twist Pasta,Pasta,Carton,20 x 500g,10kg master carton
+FM-NDL-001,Golden Penny,Golden Penny Instant Noodles Chicken (70g),Instant Noodles,Carton,40 x 70g,70g retail carton
+FM-NDL-002,Golden Penny,Golden Penny Instant Noodles Jollof (70g),Instant Noodles,Carton,40 x 70g,70g jollof carton
+FM-NDL-003,Golden Penny,Golden Penny Instant Noodles Super (100g),Instant Noodles,Carton,40 x 100g,100g medium carton
+FM-OIL-001,Golden Penny,Golden Penny Soya Oil (25L Keg),Cooking Oil,Keg,25L,Bulk 25-litre jerrycan
+FM-OIL-002,Golden Penny,Golden Penny Pure Vegetable Oil (25L Keg),Cooking Oil,Keg,25L,Bulk 25-litre jerrycan
+FM-OIL-003,Golden Penny,Golden Penny Soya Oil (5L Carton),Cooking Oil,Carton,4 x 5L,4 x 5L bottles
+FM-OIL-004,Golden Penny,Golden Penny Soya Oil (3L Carton),Cooking Oil,Carton,6 x 3L,6 x 3L bottles
+FM-OIL-005,Golden Penny,Golden Penny Soya Oil (1L Carton),Cooking Oil,Carton,12 x 1L,12 x 1L bottles
+FM-MRG-001,Golden Penny,Golden Penny Margarine (15kg Bulk),Margarine & Spreads,Carton,15kg,Bakery bulk margarine
+FM-MRG-002,Golden Penny,Golden Penny Spread (250g Tubs),Margarine & Spreads,Carton,24 x 250g,Retail tub carton
+FM-MRG-003,Golden Penny,Golden Penny Spread (450g Tubs),Margarine & Spreads,Carton,12 x 450g,Medium tub carton
+FM-SUG-001,Golden Penny,Golden Penny White Granulated Sugar (50kg),Sugar,Bag,50kg,50kg bulk sugar sack
+FM-SUG-002,Golden Penny,Golden Penny Retail Sugar (500g Bale),Sugar,Bag,20 x 500g,10kg retail pack bale
+FM-SUG-003,Golden Penny,Golden Penny Cube Sugar (474g Boxes),Sugar,Carton,20 x 474g,Cube sugar box carton
+FM-CER-001,Amaizing Day,Amaizing Day Breakfast Cereal (35g),Breakfast Cereals,Carton,48 x 35g,Retail sachet carton
+HW-FLR-001,Honeywell,Honeywell Superfine Flour,Wheat & Bakery Flour,Bag,50kg,50kg commercial bakery sack
+HW-FLR-002,Honeywell,Honeywell Composite Flour,Wheat & Bakery Flour,Bag,50kg,50kg bakery sack
+HW-FLR-003,Honeywell,Honeywell Wheat Meal (1kg Bale),Semolina & Swallow,Bag,10 x 1kg,Whole wheat swallow bale
+HW-FLR-004,Honeywell,Honeywell Wheat Meal (2kg Bale),Semolina & Swallow,Bag,5 x 2kg,Whole wheat swallow bale
+HW-SEM-001,Honeywell,Honeywell Semolina (900g Bale),Semolina & Swallow,Bag,10 x 900g,9kg right-sized bale
+HW-SEM-002,Honeywell,Honeywell Semolina (1.8kg Bale),Semolina & Swallow,Bag,5 x 1.8kg,9kg right-sized bale
+HW-SEM-003,Honeywell,Honeywell Semolina (4.75kg Bale),Semolina & Swallow,Bag,2 x 4.75kg,9.5kg right-sized bale
+HW-SEM-004,Honeywell,Honeywell Semolina (10kg Sack),Semolina & Swallow,Bag,10kg,Single 10kg (or 9.5kg) sack
+HW-PST-001,Honeywell,Honeywell Spaghetti (Regular),Pasta,Carton,20 x 500g,10kg master carton
+HW-PST-002,Honeywell,Honeywell Spaghetti (Slim),Pasta,Carton,20 x 500g,Slim spaghetti carton
+HW-PST-003,Honeywell,Honeywell Macaroni,Pasta,Carton,20 x 500g,10kg master carton
+HW-NDL-001,Honeywell,Honeywell Instant Noodles Chicken (70g),Instant Noodles,Carton,40 x 70g,70g chicken flavor
+HW-NDL-002,Honeywell,Honeywell Instant Noodles Onion Chicken (70g),Instant Noodles,Carton,40 x 70g,70g onion chicken flavor
+PZ-OIL-001,Devon King's,Devon King's Cooking Oil (25L Keg),Cooking Oil,Keg,25L,Bulk 25-litre jerrycan
+PZ-OIL-002,Devon King's,Devon King's Cooking Oil (10L Keg),Cooking Oil,Keg,10L,10-litre jerrycan
+PZ-OIL-003,Devon King's,Devon King's Cooking Oil (5L Carton),Cooking Oil,Carton,4 x 5L,4 x 5L bottles
+PZ-OIL-004,Devon King's,Devon King's Cooking Oil (3L Carton),Cooking Oil,Carton,6 x 3L,6 x 3L bottles
+PZ-OIL-005,Devon King's,Devon King's Cooking Oil (1L Carton),Cooking Oil,Carton,12 x 1L,12 x 1L bottles
+PZ-OIL-006,Devon King's,Devon King's Cooking Oil (45ml Sachets),Cooking Oil,Carton,100 x 45ml,Retail sachet carton
+PZ-OIL-007,Mamador,Mamador Pure Vegetable Oil (25L Keg),Cooking Oil,Keg,25L,Bulk 25-litre jerrycan
+PZ-OIL-008,Mamador,Mamador Pure Vegetable Oil (3.5L Carton),Cooking Oil,Carton,4 x 3.5L,4 x 3.5L bottles
+PZ-OIL-009,Mamador,Mamador Pure Vegetable Oil (2.5L Carton),Cooking Oil,Carton,4 x 2.5L,4 x 2.5L bottles
+PZ-OIL-010,Mamador,Mamador Pure Vegetable Oil (1.5L Carton),Cooking Oil,Carton,6 x 1.5L,6 x 1.5L bottles
+PZ-MRG-001,Devon King's,Devon King's Margarine (15kg Bulk),Margarine & Spreads,Carton,15kg,Bulk bakery margarine box
+PZ-MRG-002,Devon King's,Devon King's Margarine (250g Tubs),Margarine & Spreads,Carton,24 x 250g,Retail tub carton
+PZ-MRG-003,Mamador,Mamador Low Fat Spread (250g Tubs),Margarine & Spreads,Carton,24 x 250g,Retail tub carton
+PZ-HMC-001,Canoe,Canoe Laundry Bar Soap (200g Bars),Home Care,Carton,48 x 200g,Laundry bar soap carton
+PZ-HMC-002,Zip,Zip Detergent Paste (150g Tubs),Home Care,Carton,48 x 150g,Dishwashing/laundry paste
+BU-SUG-001,BUA,BUA Fortified White Refined Sugar (50kg),Sugar,Bag,50kg,50kg fortified sugar sack
+BU-SUG-002,BUA,BUA Non-Fortified Industrial Sugar (50kg),Sugar,Bag,50kg,50kg industrial sugar sack
+BU-FLR-001,BUA,BUA Bakery Flour,Wheat & Bakery Flour,Bag,50kg,50kg commercial bakery sack
+BU-FLR-002,IRS,IRS Premium Wheat Flour,Wheat & Bakery Flour,Bag,50kg,50kg commercial bakery sack
+BU-PST-001,IRS,IRS Premium Spaghetti,Pasta,Carton,20 x 500g,10kg master carton
+BU-PST-002,IRS,IRS Slim Spaghetti,Pasta,Carton,20 x 500g,Slim spaghetti carton
+BU-PST-003,BUA,BUA Slim Spaghetti,Pasta,Carton,20 x 500g,10kg master carton
+BU-PST-004,BUA,BUA Macaroni,Pasta,Carton,20 x 500g,10kg master carton
+BU-SEM-001,IRS,IRS Premium Semolina (1kg Bale),Semolina & Swallow,Bag,10 x 1kg,10kg outer bale
+BU-SEM-002,IRS,IRS Premium Semolina (2kg Bale),Semolina & Swallow,Bag,5 x 2kg,10kg outer bale
+BU-SEM-003,IRS,IRS Premium Semolina (5kg Bale),Semolina & Swallow,Bag,2 x 5kg,10kg outer bale
+BU-SEM-004,IRS,IRS Premium Semolina (10kg Sack),Semolina & Swallow,Bag,10kg,Single 10kg sack
+BU-RIC-001,BUA,BUA Parboiled Rice (50kg),Rice,Bag,50kg,50kg parboiled rice bag
+BU-OIL-001,BUA,BUA Vegetable Oil (25L Keg),Cooking Oil,Keg,25L,Bulk 25-litre jerrycan
+BU-OIL-002,BUA,BUA Vegetable Oil (5L Carton),Cooking Oil,Carton,4 x 5L,4 x 5L retail bottle carton
+RS-SLT-001,Royal Salt,Royal Iodized Table Salt (500g Bag),Salt & Seasonings,Bag,50 x 500g,25kg outer sack
+RS-SLT-002,Royal Salt,Royal Iodized Table Salt (1kg Bag),Salt & Seasonings,Bag,25 x 1kg,25kg outer sack
+RS-SLT-003,Royal Salt,Royal Bulk Cooking & Industrial Salt (50kg),Salt & Seasonings,Bag,50kg,50kg bulk salt sack
+PF-FLR-001,Pure Flour,Pure Flour Bread Flour,Wheat & Bakery Flour,Bag,50kg,50kg commercial bread flour
+PF-FLR-002,Pure Flour,Pure Flour Confectionery Flour,Wheat & Bakery Flour,Bag,50kg,50kg confectionery flour
+MP-OIL-009,Emperor,Emperor Vegetable Oil (10L Keg),Cooking Oil,Keg,10L,10-litre keg
+MP-OIL-010,Emperor,Emperor Vegetable Oil (5L Carton),Cooking Oil,Carton,4 x 5L,Carton of 4 x 5L bottles
+MP-OIL-011,Emperor,Emperor Vegetable Oil (3L Carton),Cooking Oil,Carton,6 x 3L,Carton of 6 x 3L bottles
+MP-OIL-012,Emperor,Emperor Vegetable Oil (1.4L Carton),Cooking Oil,Carton,12 x 1.4L,Carton of 12 bottles
+MP-OIL-013,Emperor,Emperor Vegetable Oil (750ml Carton),Cooking Oil,Carton,12 x 750ml,Carton of 12 bottles
+FM-OIL-006,Golden Penny,Golden Penny Soya Oil (10L Keg),Cooking Oil,Keg,10L,10-litre keg
+PZ-OIL-011,Mamador,Mamador Pure Vegetable Oil (750ml Carton),Cooking Oil,Carton,12 x 750ml,Carton of 12 bottles
+PZ-OIL-012,Devon King's,Devon King's Cooking Oil (750ml Carton),Cooking Oil,Carton,12 x 750ml,Carton of 12 bottles
+HW-FLR-005,Honeywell,Honeywell Wheat Meal (5kg Bale),Wheat & Bakery Flour,Bag,2 x 5kg,Whole wheat swallow bale
+OL-RIC-008,Mama's Choice,Mama's Choice Parboiled Rice (10kg),Rice,Bag,10kg,10kg bag
+FM-FLR-004,Golden Penny,Golden Penny Bakers Delight Flour,Wheat & Bakery Flour,Bag,50kg,50kg bakery sack
+OL-FED-003,Chickun,Chickun Poultry Feed (15kg),Animal & Fish Feed,Bag,15kg,Poultry feed sack

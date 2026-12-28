@@ -65,7 +65,7 @@ class UnitOfMeasureListView(generics.ListAPIView):
 
     def get_queryset(self):
         return UnitOfMeasure.objects.filter(
-            code__in=["CARTON", "BAG"],
+            code__in=["CARTON", "BAG", "KEG"],
             is_active=True,
         ).order_by("name")
 
@@ -153,10 +153,10 @@ class ProductDetailView(generics.RetrieveUpdateAPIView):
         if (
             "base_unit" in serializer.validated_data
             and serializer.validated_data["base_unit"].code
-            not in {"CARTON", "BAG"}
+            not in {"CARTON", "BAG", "KEG"}
         ):
             raise ValidationError({
-                "base_unit": "Only Carton and Bag are permitted."
+                "base_unit": "Only Carton, Bag and Keg are permitted."
             })
 
         before = {
