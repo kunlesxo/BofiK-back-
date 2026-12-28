@@ -85,8 +85,10 @@ class AssignmentWorkflowTests(AssignmentTestBase):
         self.assertEqual(assignment.assigned_by, self.requester_user)
 
     def test_requester_cannot_approve_own_request(self):
-        self.requester_user.groups.add(self.gm_group)  # even with the power
         assignment = self.request()
+        # Even if they are given the power to approve afterwards.
+        self.requester_user.groups.add(self.gm_group)
+        self.requester_user = User.objects.get(pk=self.requester_user.pk)
         with self.assertRaises(PermissionDenied):
             approve_assignment(user=self.requester_user, assignment_id=assignment.pk)
 
@@ -149,6 +151,34 @@ class AssignmentWorkflowTests(AssignmentTestBase):
         self.assertEqual(assignment.status, SLA.Status.REVOKED)
         self.assertEqual(assignment.end_date, self.today)
         self.assertTrue(SLA.objects.filter(pk=assignment.pk).exists())
+
+
+class DirectAssignmentTests(AssignmentTestBase):
+    """Holding both permissions, as the Operations Manager does."""
+
+    def setUp(self):
+        super().setUp()
+        self.ops_group.permissions.add(perm("approve_staff_assignments"))
+
+    def test_assignment_for_today_is_active_at_once(self):
+        assignment = self.request()
+        self.assertEqual(assignment.status, SLA.Status.ACTIVE)
+        self.assertEqual(assignment.approved_by, self.requester_user)
+
+    def test_future_assignment_is_scheduled(self):
+        assignment = self.request(start_date=self.today + timedelta(days=2))
+        self.assertEqual(assignment.status, SLA.Status.APPROVED)
+
+    def test_still_cannot_assign_self(self):
+        with self.assertRaises(PermissionDenied):
+            self.request(staff_id=self.requester.pk)
+
+    def test_sees_assignments_at_other_locations(self):
+        self.request()
+        client = APIClient()
+        client.force_authenticate(user=self.requester_user)
+        response = client.get("/api/v1/locations/assignments/")
+        self.assertEqual(len(response.json()), 1)
 
 
 class PrimaryTransferTests(AssignmentTestBase):

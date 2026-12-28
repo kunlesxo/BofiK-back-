@@ -165,13 +165,40 @@ def request_assignment(
             assignment=assignment,
         )
 
+        # Someone who may both request and approve assigns directly. Everyone
+        # else's request waits for a second person.
+        if user_has_staff_permission(user, PERM_APPROVE):
+            _approve(assignment, user=user, notes="Assigned directly.")
+
     return assignment
+
+
+def _approve(assignment, *, user, notes):
+    assignment.approved_by = user
+    assignment.approved_at = timezone.now()
+    assignment.decision_notes = notes
+    assignment.status = SLA.Status.APPROVED
+    assignment.save()
+
+    if assignment.start_date <= timezone.localdate():
+        _activate(assignment)
+
+    _notify(
+        user=user,
+        title="Staff assignment approved",
+        message=(
+            f"{actor_label(user)} approved the assignment of "
+            f"{assignment.staff.employee_number} to {assignment.location.code}."
+        ),
+        event_type="staff_assignment_approved",
+        severity=Notification.Severity.INFO,
+        assignment=assignment,
+    )
 
 
 def approve_assignment(*, user, assignment_id, notes=""):
     _require(user, PERM_APPROVE)
     actor = _actor_staff(user)
-    today = timezone.localdate()
 
     with transaction.atomic():
         assignment = (
@@ -186,26 +213,7 @@ def approve_assignment(*, user, assignment_id, notes=""):
                 "The person who requested an assignment cannot approve it."
             )
 
-        assignment.approved_by = user
-        assignment.approved_at = timezone.now()
-        assignment.decision_notes = notes
-        assignment.status = SLA.Status.APPROVED
-        assignment.save()
-
-        if assignment.start_date <= today:
-            _activate(assignment)
-
-        _notify(
-            user=user,
-            title="Staff assignment approved",
-            message=(
-                f"{actor_label(user)} approved the assignment of "
-                f"{assignment.staff.employee_number} to {assignment.location.code}."
-            ),
-            event_type="staff_assignment_approved",
-            severity=Notification.Severity.INFO,
-            assignment=assignment,
-        )
+        _approve(assignment, user=user, notes=notes)
 
     return assignment
 

@@ -255,6 +255,7 @@ ROLE_PERMISSIONS = {
         "view_unit_codes",
         "stop_unit_sales",
         "manage_staff_assignments",
+        "approve_staff_assignments",
         "view_company_dashboard",
         "view_sales",
         "view_inventory",
