@@ -133,6 +133,17 @@ class Product(models.Model):
     name = models.CharField(max_length=200)
     description = models.TextField(blank=True)
 
+    pack_size = models.CharField(
+        max_length=60,
+        blank=True,
+    )
+
+    image = models.ImageField(
+        upload_to="products/",
+        blank=True,
+        null=True,
+    )
+
     category = models.ForeignKey(
         ProductCategory,
         on_delete=models.PROTECT,
@@ -172,3 +183,9 @@ class Product(models.Model):
 
     def __str__(self):
         return f"{self.sku} - {self.name}"
+
+    def image_url(self, request=None):
+        if not self.image:
+            return None
+        url = self.image.url
+        return request.build_absolute_uri(url) if request else url
