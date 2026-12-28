@@ -8,6 +8,7 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from apps.accounts.models import StaffProfile, User
+from apps.notifications.models import Notification
 from apps.locations.models import OrganizationalLocation, StaffLocationAssignment
 from apps.products.models import Brand, Product, UnitOfMeasure
 
@@ -71,6 +72,29 @@ class ProcurementTests(TestCase):
         proc.approve_purchase_order(user=self.gm, order_id=order.pk)
         order.refresh_from_db()
         self.assertEqual(order.status, PurchaseOrder.Status.APPROVED)
+
+    def test_technology_room_is_told_about_a_small_order_when_it_is_raised(self):
+        tech, _ = self.person("tech@bofik.com", "Technology Room", "T1")
+        order = self.order(quantity=10, price="5000")
+        approved = Notification.objects.filter(recipient=tech, event_type="purchase_order_approved")
+        self.assertEqual(approved.count(), 1)
+        self.assertIn(order.reference, approved.get().message)
+
+    def test_technology_room_is_told_when_a_large_order_is_approved_and_when_goods_arrive(self):
+        tech, _ = self.person("tech2@bofik.com", "Technology Room", "T2")
+        order = self.order(quantity=2000, price="5000")
+        self.assertFalse(Notification.objects.filter(recipient=tech, event_type="purchase_order_approved").exists())
+        proc.approve_purchase_order(user=self.gm, order_id=order.pk)
+        approved = Notification.objects.filter(recipient=tech, event_type="purchase_order_approved")
+        self.assertEqual(approved.count(), 1)
+        self.assertIn(order.reference, approved.get().message)
+
+        line = order.lines.get()
+        proc.record_goods_receipt(user=self.stock, order_id=order.pk,
+                                  received=[{"order_line_id": str(line.pk), "quantity_received": 60}])
+        received = Notification.objects.filter(recipient=tech, event_type="goods_received")
+        self.assertEqual(received.count(), 1)
+        self.assertEqual(received.get().title, "Goods part received")
 
     def test_goods_are_counted_in_at_the_site_and_order_tracks_partial_receipt(self):
         order = self.order(quantity=100)
