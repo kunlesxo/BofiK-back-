@@ -195,3 +195,47 @@ HW-FLR-005,Honeywell,Honeywell Wheat Meal (5kg Bale),Wheat & Bakery Flour,Bag,2 
 OL-RIC-008,Mama's Choice,Mama's Choice Parboiled Rice (10kg),Rice,Bag,10kg,10kg bag
 FM-FLR-004,Golden Penny,Golden Penny Bakers Delight Flour,Wheat & Bakery Flour,Bag,50kg,50kg bakery sack
 OL-FED-003,Chickun,Chickun Poultry Feed (15kg),Animal & Fish Feed,Bag,15kg,Poultry feed sack
+MP-MIN-008,Minimie,Minimie Instant Noodles Naija Pepper (120g),Instant Noodles,CARTON,40 x 120g,120g pepper flavor
+MP-MIN-009,Minimie,Minimie Instant Noodles Party Jollof (120g),Instant Noodles,CARTON,40 x 120g,120g jollof flavor
+MP-CER-006,Kellogg's,Kellogg's Frosties (35g Sachets),Breakfast Cereals,CARTON,,Retail sachets; pack count to confirm
+MP-HMC-004,Hypo,Hypo Bleach (55ml Sachets),Home Care,CARTON,,Sachets; pack count to confirm
+MP-HMC-005,Hypo,Hypo Bleach (3.5L Bottles),Home Care,CARTON,,Bottles; pack count to confirm
+MP-PRC-004,Colgate,Colgate Toothpaste (115g Tubes),Personal Care,CARTON,,Tubes; pack count to confirm
+CF-PST-005,Crown,Crown Premium Thick Spaghetti,Pasta,CARTON,20 x 500g,
+DG-PST-002,Dangote,Dangote Macaroni,Pasta,CARTON,20 x 500g,
+DG-SUG-004,Dangote,Dangote Retail Sugar (10kg Bag),Sugar,BAG,10kg,Single 10kg bag
+DG-SUG-005,Dangote,Dangote Retail Sugar (20kg Bag),Sugar,BAG,20kg,Single 20kg bag
+DG-SLT-004,Dangote,Dangote Table Salt (25kg Bag),Salt & Seasonings,BAG,25kg,Single 25kg bag
+DG-SLT-005,Dangote,Dangote Table Salt (50kg Bag),Salt & Seasonings,BAG,50kg,Single 50kg bag
+FM-SEM-013,Golden Penny,Golden Penny Masavita (10kg Sack),Semolina & Swallow,BAG,10kg,Single 10kg sack
+FM-GAR-003,Golden Penny,Golden Penny Garri Yellow (10kg Bag),Semolina & Swallow,BAG,10kg,Yellow garri
+FM-GAR-004,Golden Penny,Golden Penny Garri White (10kg Bag),Semolina & Swallow,BAG,10kg,White garri
+FM-NDL-004,Golden Penny,Golden Penny Instant Noodles Chicken (100g),Instant Noodles,CARTON,40 x 100g,100g pack
+FM-NDL-005,Golden Penny,Golden Penny Instant Noodles Jollof (100g),Instant Noodles,CARTON,40 x 100g,100g pack
+FM-NDL-006,Golden Penny,Golden Penny Instant Noodles Goat Meat Pepper Soup (70g),Instant Noodles,CARTON,40 x 70g,70g pack
+FM-NDL-007,Golden Penny,Golden Penny Instant Noodles Goat Meat Pepper Soup (100g),Instant Noodles,CARTON,40 x 100g,100g pack
+FM-OIL-007,Golden Penny,Golden Penny Soya Oil (750ml Carton),Cooking Oil,CARTON,12 x 750ml,Carton of 12 bottles
+FM-OIL-008,Golden Penny,Golden Penny Pure Vegetable Oil (10L Keg),Cooking Oil,KEG,10L,10-litre jerrycan
+FM-OIL-009,Golden Penny,Golden Penny Pure Vegetable Oil (5L Carton),Cooking Oil,CARTON,4 x 5L,Carton of 4 bottles
+FM-OIL-010,Golden Penny,Golden Penny Pure Vegetable Oil (3L Carton),Cooking Oil,CARTON,6 x 3L,Carton of 6 bottles
+FM-OIL-011,Golden Penny,Golden Penny Pure Vegetable Oil (1L Carton),Cooking Oil,CARTON,12 x 1L,Carton of 12 bottles
+FM-OIL-012,Golden Penny,Golden Penny Pure Vegetable Oil (750ml Carton),Cooking Oil,CARTON,12 x 750ml,Carton of 12 bottles
+FM-MRG-004,Golden Penny,Golden Penny Margarine (900g Tubs),Margarine & Spreads,CARTON,,900g tubs; pack count to confirm
+FM-SUG-004,Golden Penny,Golden Penny Sugar (10kg Bag),Sugar,BAG,10kg,Single 10kg bag
+FM-SUG-005,Golden Penny,Golden Penny Sugar (20kg Bag),Sugar,BAG,20kg,Single 20kg bag
+FM-CER-002,Golden Bites,Golden Bites (35g Sachets),Breakfast Cereals,CARTON,,Retail sachets; pack count to confirm
+HW-SEM-005,Honeywell,Honeywell Wheat Meal (10kg Bag),Semolina & Swallow,BAG,10kg,Single 10kg bag
+HW-NDL-003,Honeywell,Honeywell Instant Noodles Chicken (100g),Instant Noodles,CARTON,40 x 100g,100g pack
+HW-NDL-004,Honeywell,Honeywell Instant Noodles Onion Chicken (100g),Instant Noodles,CARTON,40 x 100g,100g pack
+OL-RIC-009,Royal Stallion,Royal Stallion Parboiled Rice (25kg),Rice,BAG,25kg,
+OL-RIC-010,Sauce,Sauce Parboiled Rice (25kg),Rice,BAG,25kg,
+OL-OIL-004,Mama's Pride,Mama's Pride Soya Bean Oil (1L Carton),Cooking Oil,CARTON,12 x 1L,Carton of 12 bottles
+PZ-MRG-004,Devon King's,Devon King's Margarine (450g Tubs),Margarine & Spreads,CARTON,,450g tubs; pack count to confirm
+PZ-MRG-005,Devon King's,Devon King's Margarine (900g Tubs),Margarine & Spreads,CARTON,,900g tubs; pack count to confirm
+PZ-MRG-006,Mamador,Mamador Low Fat Spread (450g Tubs),Margarine & Spreads,CARTON,,450g tubs; pack count to confirm
+PZ-HMC-003,Canoe,Canoe Laundry Bar Soap (400g Bars),Home Care,CARTON,,400g bars; pack count to confirm
+PZ-HMC-004,Zip,Zip Detergent Paste (300g Tubs),Home Care,CARTON,,300g tubs; pack count to confirm
+PZ-HMC-005,Zip,Zip Detergent Paste (750g Tubs),Home Care,CARTON,,750g tubs; pack count to confirm
+BU-FLR-003,BUA,BUA Confectionery Flour,Wheat & Bakery Flour,BAG,50kg,
+RS-SLT-004,Royal Salt,Royal Iodized Table Salt (25kg Bag),Salt & Seasonings,BAG,25kg,Single 25kg bag
+RS-SLT-005,Royal Salt,Royal Bulk Cooking & Industrial Salt (25kg),Salt & Seasonings,BAG,25kg,Single 25kg bag
