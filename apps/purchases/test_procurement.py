@@ -167,6 +167,7 @@ class ProcurementApiTests(ProcurementTests):
         self.assertEqual(created.status_code, 201, created.content)
         body = created.json()
         line_id = body["lines"][0]["id"]
+        self.assertEqual(body["lines"][0]["product_id"], str(self.salt.pk))
         client.force_authenticate(user=self.stock)
         received = client.post(f"/api/v1/purchases/orders/{body['id']}/receive/",
                                {"lines": [{"order_line_id": line_id, "quantity_received": 10}]}, format="json")

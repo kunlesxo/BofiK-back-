@@ -39,6 +39,7 @@ def order_payload(order):
             {
                 "id": str(line.pk),
                 "product": line.product.name,
+                "product_id": str(line.product_id),
                 "unit": line.unit_of_measure.code,
                 "quantity_ordered": line.quantity_ordered,
                 "quantity_received": line.quantity_received,
