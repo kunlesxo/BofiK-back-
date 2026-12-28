@@ -442,7 +442,7 @@ def dispatch_transfer(
 
     try:
         transfer = (
-            InventoryTransfer.objects.select_for_update()
+            InventoryTransfer.objects.select_for_update(of=("self",))
             .select_related(
                 "transaction",
                 "transaction__source_location",
@@ -639,7 +639,7 @@ def receive_transfer(
 
     try:
         dispatch = (
-            InventoryTransferDispatch.objects.select_for_update()
+            InventoryTransferDispatch.objects.select_for_update(of=("self",))
             .select_related(
                 "transfer",
                 "transfer__transaction",
@@ -887,7 +887,7 @@ def change_transfer_exception_status(
 
     try:
         exception = (
-            InventoryTransferException.objects.select_for_update()
+            InventoryTransferException.objects.select_for_update(of=("self",))
             .select_related(
                 "receipt_line__receipt__dispatch__transfer",
                 "receipt_line__receipt__dispatch__transfer__transaction",
@@ -1002,7 +1002,7 @@ def record_transfer_exception_action(
 
     try:
         exception = (
-            InventoryTransferException.objects.select_for_update()
+            InventoryTransferException.objects.select_for_update(of=("self",))
             .select_related(
                 "receipt_line__receipt__dispatch__transfer",
                 "receipt_line__receipt__dispatch__transfer__transaction__destination_location",

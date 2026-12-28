@@ -280,7 +280,7 @@ def set_price(*, user, unit_code_id, price, reason=""):
     if not reason:
         raise ValidationError({"reason": "A reason is required for a price change."})
     with transaction.atomic():
-        code = UnitCode.objects.select_for_update().select_related("purchase").get(pk=unit_code_id)
+        code = UnitCode.objects.select_for_update(of=("self",)).select_related("purchase").get(pk=unit_code_id)
         if code.status == UnitCode.Status.CLOSED:
             raise ValidationError("A closed unit code cannot be repriced.")
         if code.price == price:
