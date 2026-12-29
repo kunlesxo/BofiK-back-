@@ -21,10 +21,11 @@ from apps.accounts.models import StaffProfile
 from apps.locations.access import get_active_staff, user_has_staff_permission
 from apps.locations.models import OrganizationalLocation, StaffLocationAssignment as SLA
 from apps.notifications.models import Notification
-from apps.notifications.services import actor_label, notify_directors
+from apps.notifications.services import actor_label, notify_directors, notify_group
 
 PERM_MANAGE = "locations.manage_staff_assignments"
 PERM_APPROVE = "locations.approve_staff_assignments"
+GENERAL_MANAGER_GROUP = "General Manager"
 
 OPEN_STATUSES = (SLA.Status.PENDING, SLA.Status.APPROVED, SLA.Status.ACTIVE)
 AWAITING_STATUSES = (SLA.Status.PENDING, SLA.Status.APPROVED)
@@ -43,7 +44,9 @@ def _actor_staff(user):
 
 
 def _notify(*, user, title, message, event_type, severity, assignment):
-    notify_directors(
+    # Owners/Directors and the General Manager both approve assignments,
+    # so both groups are told about every request and decision.
+    kwargs = dict(
         event_type=event_type,
         category=Notification.Category.LOCATIONS,
         title=title,
@@ -59,6 +62,8 @@ def _notify(*, user, title, message, event_type, severity, assignment):
             "status": assignment.status,
         },
     )
+    notify_directors(**kwargs)
+    notify_group(GENERAL_MANAGER_GROUP, **kwargs)
 
 
 def _activate(assignment):
