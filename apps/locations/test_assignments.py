@@ -16,6 +16,7 @@ from apps.locations.assignment_services import (
     revoke_assignment,
 )
 from apps.locations.models import OrganizationalLocation, StaffLocationAssignment as SLA
+from apps.notifications.models import Notification
 
 
 def perm(codename, app="locations"):
@@ -79,6 +80,24 @@ class AssignmentTestBase(TestCase):
 
 
 class AssignmentWorkflowTests(AssignmentTestBase):
+    def test_general_manager_is_notified_of_a_new_request(self):
+        gm_group, _ = Group.objects.get_or_create(name="General Manager")
+        self.approver_user.groups.add(gm_group)
+
+        assignment = self.request()
+
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.approver_user,
+                event_type="staff_assignment_requested",
+                object_id=str(assignment.id),
+            ).exists()
+        )
+        # The requester acted, so they are never notified about their own request.
+        self.assertFalse(
+            Notification.objects.filter(recipient=self.requester_user).exists()
+        )
+
     def test_request_creates_pending_assignment(self):
         assignment = self.request()
         self.assertEqual(assignment.status, SLA.Status.PENDING)
