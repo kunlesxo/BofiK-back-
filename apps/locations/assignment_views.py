@@ -166,6 +166,7 @@ class AssignmentOptionsView(APIView):
                     "id": str(p.pk),
                     "user_id": str(p.user_id),
                     "employee_number": p.employee_number,
+                    "name": f"{p.user.first_name} {p.user.last_name}".strip(),
                     "email": p.user.email,
                     "department": p.department,
                     "job_title": p.job_title,
