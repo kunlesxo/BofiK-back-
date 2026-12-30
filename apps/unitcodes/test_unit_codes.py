@@ -123,7 +123,7 @@ class UnitCodeBase(TestCase):
             quantity=quantity,
         )
         counter = self.stock_b if location is not None and location.pk == self.branch_b.pk else self.stock_a
-        services.confirm_receipt(user=counter, unit_code_id=code.pk, counted_quantity=quantity)
+        services.confirm_receipt(user=counter, unit_code_id=code.pk, counted_quantity=quantity, driver_number="DRV-1", plate_number="ABC-123")
         code.refresh_from_db()
         return code
 

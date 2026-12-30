@@ -165,6 +165,8 @@ class SalesOrderCreateSerializer(serializers.Serializer):
 
 class CountSerializer(serializers.Serializer):
     counted_quantity = serializers.IntegerField(min_value=0)
+    driver_number = serializers.CharField(max_length=40)
+    plate_number = serializers.CharField(max_length=20)
     notes = serializers.CharField(required=False, allow_blank=True, default="")
 
 
@@ -297,6 +299,8 @@ class UnitCodeRecordSerializer(serializers.ModelSerializer):
             "counted_quantity": obj.counted_quantity,
             "confirmed_at": obj.receipt_confirmed_at,
             "confirmed_by": obj.receipt_confirmed_by.email if obj.receipt_confirmed_by_id else None,
+            "driver_number": obj.receipt_driver_number,
+            "plate_number": obj.receipt_plate_number,
         }
 
     def get_source_code(self, obj):

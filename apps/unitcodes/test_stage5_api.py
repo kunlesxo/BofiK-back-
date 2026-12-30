@@ -24,7 +24,7 @@ class Stage5ApiTests(UnitCodeBase):
         waiting = self.client.get("/api/v1/unitcodes/stock/awaiting-count/").json()
         self.assertEqual([c["id"] for c in waiting], [str(code.pk)])
         response = self.client.post(f"/api/v1/unitcodes/codes/{code.pk}/count/",
-                                    {"counted_quantity": 48}, format="json")
+                                    {"counted_quantity": 48, "driver_number": "DRV-1", "plate_number": "ABC-123"}, format="json")
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(response.json()["quantity_remaining"], 48)
 

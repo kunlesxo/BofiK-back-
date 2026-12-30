@@ -95,7 +95,7 @@ class PaymentBase(TestCase):
             location_id=(location or self.branch).pk, quantity=quantity,
         )
         if location is None:
-            unit_services.confirm_receipt(user=self.stock, unit_code_id=code.pk, counted_quantity=quantity)
+            unit_services.confirm_receipt(user=self.stock, unit_code_id=code.pk, counted_quantity=quantity, driver_number="DRV-1", plate_number="ABC-123")
             code.refresh_from_db()
         return code
 

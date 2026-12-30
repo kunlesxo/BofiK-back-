@@ -62,6 +62,13 @@ def _positive_price(value):
     return price.quantize(Decimal("0.01"))
 
 
+def _required_text(value, field, message):
+    text = str(value or "").strip()
+    if not text:
+        raise ValidationError({field: message})
+    return text
+
+
 def _new_unit_code():
     """A unit code is an opaque, unguessable identifier. Product, site and purchase live on the record."""
     while True:
@@ -449,14 +456,16 @@ def report_loss(*, user, unit_code_id, quantity, kind, reason):
 
 
 def live_unit_for(location, product):
-    """The unit a product sells from at a branch: the oldest open unit that still has stock.
+    """The unit a product sells from at a branch: the oldest counted-in open unit that still has stock.
 
-    The next unit of the same product goes on sale only once this one is sold out.
+    A unit goes on sale only after its stock is counted in. The next unit of the same product
+    goes on sale only once this one is sold out.
     """
     return (
         UnitCode.objects.filter(
             location=location, product=product,
             status=UnitCode.Status.OPEN, quantity_remaining__gt=0,
+            receipt_confirmed_at__isnull=False,
         )
         .order_by("created_at")
         .first()
@@ -466,7 +475,10 @@ def live_unit_for(location, product):
 def live_units_at(location_id):
     """One live unit per product at a branch, for the sales terminal's product cards."""
     codes = (
-        UnitCode.objects.filter(location_id=location_id, status=UnitCode.Status.OPEN, quantity_remaining__gt=0)
+        UnitCode.objects.filter(
+            location_id=location_id, status=UnitCode.Status.OPEN, quantity_remaining__gt=0,
+            receipt_confirmed_at__isnull=False,
+        )
         .order_by("created_at")
     )
     seen = set()
@@ -808,10 +820,15 @@ def _non_negative_int(value, field):
     return number
 
 
-def confirm_receipt(*, user, unit_code_id, counted_quantity, notes=""):
-    """A stock officer counts goods that arrived. A short count is recorded as a shortage on receipt."""
+def confirm_receipt(*, user, unit_code_id, counted_quantity, driver_number, plate_number, notes=""):
+    """A stock officer counts goods that arrived, with the driver and vehicle that brought them.
+
+    A short count is recorded as a shortage on receipt. The unit can be sold only after this.
+    """
     _require(user, "confirm_receipt")
     counted = _non_negative_int(counted_quantity, "counted_quantity")
+    driver = _required_text(driver_number, "driver_number", "Enter the driver's number.")
+    plate = _required_text(plate_number, "plate_number", "Enter the vehicle's plate number.")
     with transaction.atomic():
         code = UnitCode.objects.select_for_update().select_related("location").get(pk=unit_code_id)
         _check_operational_access(user, code.location)
@@ -832,8 +849,11 @@ def confirm_receipt(*, user, unit_code_id, counted_quantity, notes=""):
         code.counted_quantity = counted
         code.receipt_confirmed_at = timezone.now()
         code.receipt_confirmed_by = user
+        code.receipt_driver_number = driver
+        code.receipt_plate_number = plate
         code.save()
-        _record(code, Event.RECEIPT_CONFIRMED, user, reason=notes or f"Counted {counted}")
+        receipt_note = f"Counted {counted}; driver {driver}; plate {plate}"
+        _record(code, Event.RECEIPT_CONFIRMED, user, reason=f"{receipt_note}. {notes}" if notes else receipt_note)
         _close_if_empty(code, user)
     return code
 
