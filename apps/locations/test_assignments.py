@@ -98,6 +98,29 @@ class AssignmentWorkflowTests(AssignmentTestBase):
             Notification.objects.filter(recipient=self.requester_user).exists()
         )
 
+    def test_general_manager_with_all_locations_sees_every_request(self):
+        gm_group, _ = Group.objects.get_or_create(name="General Manager")
+        gm_group.permissions.add(perm("view_all_locations"))
+        self.approver_user.groups.add(gm_group)
+        assignment = self.request()  # approver has no assignment at Branch A
+
+        client = APIClient()
+        client.force_authenticate(user=self.approver_user)
+        response = client.get("/api/v1/locations/assignments/", {"status": "PENDING"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(str(assignment.id), [row["id"] for row in response.json()])
+
+    def test_general_manager_without_all_locations_misses_other_branches(self):
+        assignment = self.request()  # approver has no assignment at Branch A
+
+        client = APIClient()
+        client.force_authenticate(user=self.approver_user)
+        response = client.get("/api/v1/locations/assignments/", {"status": "PENDING"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn(str(assignment.id), [row["id"] for row in response.json()])
+
     def test_request_creates_pending_assignment(self):
         assignment = self.request()
         self.assertEqual(assignment.status, SLA.Status.PENDING)

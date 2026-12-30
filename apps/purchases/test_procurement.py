@@ -61,6 +61,10 @@ class ProcurementTests(TestCase):
                     "quantity": quantity, "unit_price": price}],
         )
 
+    def test_general_manager_can_approve_supplier_invoices(self):
+        self.assertTrue(self.gm.has_perm("purchases.approve_supplier_invoice"))
+        self.assertFalse(self.procure.has_perm("purchases.approve_supplier_invoice"))
+
     def test_small_order_is_approved_straight_away(self):
         self.assertEqual(self.order(quantity=10, price="5000").status, PurchaseOrder.Status.APPROVED)
 
