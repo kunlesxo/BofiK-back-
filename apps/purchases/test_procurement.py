@@ -130,6 +130,22 @@ class ProcurementTests(TestCase):
         self.assertEqual(purchase.quantity, 100)
         self.assertEqual(purchase.total_cost, Decimal("500000.00"))
 
+    def test_technology_room_is_told_when_an_approved_invoice_makes_stock_ready(self):
+        tech, _ = self.person("tech@bofik.com", "Technology Room", "T1")
+        order = self.order(quantity=100, price="5000.00")
+        line = order.lines.get()
+        proc.record_goods_receipt(user=self.stock, order_id=order.pk,
+                                  received=[{"order_line_id": str(line.pk), "quantity_received": 100}])
+        invoice = proc.record_supplier_invoice(
+            user=self.procure, order_id=order.pk, invoice_number="INV-010",
+            lines=[{"order_line_id": str(line.pk), "quantity_invoiced": 100, "unit_price": "5000.00"}],
+        )
+        proc.approve_supplier_invoice(user=self.finance, invoice_id=invoice.pk)
+        self.assertTrue(
+            Notification.objects.filter(recipient=tech, event_type="stock_ready",
+                                        object_id=str(invoice.pk)).exists()
+        )
+
     def test_invoice_for_a_different_quantity_is_disputed_and_cannot_be_approved(self):
         order = self.order(quantity=100)
         line = order.lines.get()

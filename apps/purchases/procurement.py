@@ -283,6 +283,19 @@ def approve_supplier_invoice(*, user, invoice_id):
         invoice.approved_by = user
         invoice.approved_at = timezone.now()
         invoice.save()
+        notify_group(
+            TECHNOLOGY_ROOM_GROUP,
+            event_type="stock_ready",
+            category=Notification.Category.INVENTORY,
+            title="Stock ready for unit codes",
+            message=(
+                f"Invoice {invoice.invoice_number} for {invoice.order.reference} is approved. "
+                "The items can now be made into unit codes."
+            ),
+            actor=user,
+            object_type="supplier_invoice",
+            object_id=str(invoice.pk),
+        )
     return invoice
 def resolve_disputed_invoice(*, user, invoice_id, resolution_note):
     """
