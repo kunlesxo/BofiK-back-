@@ -241,6 +241,7 @@ class UnitCodeRecordSerializer(serializers.ModelSerializer):
     source_code = serializers.SerializerMethodField()
     sent_on = serializers.SerializerMethodField()
     sales = serializers.SerializerMethodField()
+    transactions = serializers.SerializerMethodField()
     adjustments = serializers.SerializerMethodField()
     events = serializers.SerializerMethodField()
     available_quantity = serializers.IntegerField(read_only=True)
@@ -252,7 +253,7 @@ class UnitCodeRecordSerializer(serializers.ModelSerializer):
             "quantity_received", "quantity_remaining", "quantity_reserved", "available_quantity",
             "price", "cost_per_unit", "total_cost", "received_on", "created_at", "closed_at",
             "purchase", "price_submission", "count", "source_code", "sent_on",
-            "sales", "adjustments", "events", "stop_reason",
+            "transactions", "sales", "adjustments", "events", "stop_reason",
         ]
 
     def get_product(self, obj):
@@ -311,6 +312,22 @@ class UnitCodeRecordSerializer(serializers.ModelSerializer):
             for c in obj.child_codes.select_related("location").all()
         ]
 
+    def get_transactions(self, obj):
+        """Every confirmed payment on an order that drew from this code."""
+        from apps.payments.models import Payment
+
+        payments = Payment.objects.filter(
+            order__lines__unit_code=obj, status=Payment.Status.MATCHED,
+        ).select_related("order", "matched_by").distinct().order_by("-received_at")
+        return [
+            {"reference": p.provider_reference, "order": p.order.reference,
+             "customer": p.order.customer_name, "amount": str(p.amount),
+             "received_at": p.received_at,
+             "source": "dev_confirmation" if p.provider_reference.startswith("DEV-") else "bank",
+             "matched_by": p.matched_by.email if p.matched_by else None}
+            for p in payments
+        ]
+
     def get_sales(self, obj):
         return [
             {
@@ -322,8 +339,19 @@ class UnitCodeRecordSerializer(serializers.ModelSerializer):
                 "order_status": line.order.status,
                 "payment_status": line.order.payment_status,
                 "released_at": line.order.released_at,
+                "payments": [
+                    {"reference": p.provider_reference, "amount": str(p.amount), "received_at": p.received_at}
+                    for p in line.order.payments.all() if p.status == "MATCHED"
+                ],
+                "other_items": [
+                    {"product": other.unit_code.product.name, "unit_code": other.unit_code.code,
+                     "quantity": other.quantity, "line_total": str(other.line_total)}
+                    for other in line.order.lines.all() if other.pk != line.pk
+                ],
             }
-            for line in obj.sale_lines.select_related("order").all()
+            for line in obj.sale_lines.select_related("order").prefetch_related(
+                "order__payments", "order__lines__unit_code__product",
+            )
         ]
 
     def get_adjustments(self, obj):
