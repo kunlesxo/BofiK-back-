@@ -250,6 +250,7 @@ ROLE_PERMISSIONS = {
 
     "Operations Manager": [
         "approve_price_submission",
+        "view_purchases",
         "approve_stock_adjustment",
         "view_all_unit_codes",
         "view_unit_codes",

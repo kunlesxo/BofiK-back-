@@ -212,6 +212,20 @@ def approve_price(*, user, submission_id):
         submission.approved_at = timezone.now()
         submission.save()
         reprice_open_units(submission=submission, actor=user)
+        notify_group(
+            TECHNOLOGY_ROOM_GROUP,
+            event_type="unit_code_ready",
+            category=Notification.Category.INVENTORY,
+            title="Price approved: create the unit code",
+            message=(
+                f"{submission.purchase.product.name} ({submission.purchase.reference}) is approved at "
+                f"{submission.selling_price}. Create its unit code and send it to the branch."
+            ),
+            severity=Notification.Severity.IMPORTANT,
+            actor=user,
+            object_type="purchase",
+            object_id=str(submission.purchase_id),
+        )
     return submission
 
 
@@ -236,6 +250,20 @@ def reject_price(*, user, submission_id, reason):
         record_price_event(
             submission, UnitCodeEvent.EventType.PRICE_REJECTED, user,
             reason=f"Rejected: {reason.strip()}",
+        )
+        notify_group(
+            "Finance Manager",
+            event_type="price_rejected",
+            category=Notification.Category.INVENTORY,
+            title="Price rejected",
+            message=(
+                f"{submission.purchase.product.name} ({submission.purchase.reference}): "
+                f"the price was rejected. Reason: {reason.strip()}"
+            ),
+            severity=Notification.Severity.IMPORTANT,
+            actor=user,
+            object_type="purchase",
+            object_id=str(submission.purchase_id),
         )
     return submission
 

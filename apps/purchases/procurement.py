@@ -232,10 +232,11 @@ def approve_supplier_invoice(*, user, invoice_id):
         if invoice.recorded_by_id == user.pk:
             raise PermissionDenied("The person who recorded the invoice cannot approve it.")
         today = timezone.localdate()
+        waiting_for_price = []
         for line in invoice.lines.select_related("order_line__product", "order_line__unit_of_measure"):
             if line.quantity_invoiced <= 0:
                 continue
-            Purchase.objects.create(
+            purchase = Purchase.objects.create(
                 reference=f"{invoice.order.reference}-{str(line.pk)[:6].upper()}",
                 supplier=invoice.supplier,
                 product=line.order_line.product,
@@ -244,6 +245,20 @@ def approve_supplier_invoice(*, user, invoice_id):
                 total_cost=line.line_total,
                 purchase_date=today,
                 recorded_by=user,
+            )
+            waiting_for_price.append(f"{line.order_line.product.name} ({purchase.reference})")
+        if waiting_for_price:
+            notify_group(
+                "Finance Manager",
+                event_type="purchase_needs_price",
+                category=Notification.Category.INVENTORY,
+                title="Delivery needs a selling price",
+                message=f"Invoice from {invoice.supplier.name} is approved. Set the selling price for: "
+                        + ", ".join(waiting_for_price) + ".",
+                severity=Notification.Severity.IMPORTANT,
+                actor=user,
+                object_type="supplier_invoice",
+                object_id=str(invoice.pk),
             )
         invoice.status = SupplierInvoice.Status.APPROVED
         invoice.approved_by = user

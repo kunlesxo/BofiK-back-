@@ -9,6 +9,7 @@ from django.utils import timezone
 
 from apps.accounts.models import StaffProfile, User
 from apps.locations.models import OrganizationalLocation, StaffLocationAssignment
+from apps.notifications.models import Notification
 from apps.products.models import Brand, Product, UnitOfMeasure
 
 from . import procurement as proc
@@ -105,6 +106,23 @@ class ProcurementTests(TestCase):
         purchase = Purchase.objects.get(supplier=self.supplier)
         self.assertEqual(purchase.quantity, 100)
         self.assertEqual(purchase.total_cost, Decimal("500000.00"))
+
+    def test_approved_invoice_asks_the_other_finance_managers_to_price_it(self):
+        second_finance = self.person("finance2@bofik.com", "Finance Manager", "F2")[0]
+        order = self.order(quantity=100, price="5000.00")
+        line = order.lines.get()
+        proc.record_goods_receipt(user=self.stock, order_id=order.pk,
+                                  received=[{"order_line_id": str(line.pk), "quantity_received": 100}])
+        invoice = proc.record_supplier_invoice(
+            user=self.procure, order_id=order.pk, invoice_number="INV-NOTE-1",
+            lines=[{"order_line_id": str(line.pk), "quantity_invoiced": 100, "unit_price": "5000.00"}],
+        )
+        proc.approve_supplier_invoice(user=self.finance, invoice_id=invoice.pk)
+        note = Notification.objects.get(recipient=second_finance, event_type="purchase_needs_price")
+        self.assertIn(order.reference, note.message)
+        self.assertFalse(
+            Notification.objects.filter(recipient=self.finance, event_type="purchase_needs_price").exists()
+        )
 
     def test_invoice_for_a_different_quantity_is_disputed_and_cannot_be_approved(self):
         order = self.order(quantity=100)
