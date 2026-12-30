@@ -384,6 +384,7 @@ ROLE_PERMISSIONS = {
         "create_purchase",
         "view_purchases",
         "view_inventory",
+        "view_unit_codes",
         "view_procurement",
         "manage_procurement",
         "manage_suppliers",

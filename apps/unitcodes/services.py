@@ -100,6 +100,57 @@ def _record(code, event_type, actor, *, quantity_change=0, old="", new="", refer
     )
 
 
+def _notify_unit_code_raised(code, purchase, *, actor):
+    """Tell the branch's stock officers to count the goods in, and procurement that the code exists."""
+    summary = (
+        f"{code.code}: {code.quantity_received} {code.unit_of_measure.code} of {code.product.name} "
+        f"at {code.location.code}, from {purchase.reference}."
+    )
+    metadata = {"location": code.location.code, "purchase": purchase.reference}
+    notify_location_group(
+        code.location,
+        "Stock Officer",
+        event_type="unit_code_to_count",
+        category=Notification.Category.INVENTORY,
+        title="Unit code to count in",
+        message=f"{summary} Count it in with the driver and plate number before it can be sold.",
+        severity=Notification.Severity.IMPORTANT,
+        actor=actor,
+        object_type="unit_code",
+        object_id=str(code.pk),
+        metadata=metadata,
+    )
+    notify_group(
+        "Procurement Officer",
+        event_type="unit_code_raised",
+        category=Notification.Category.INVENTORY,
+        title="Unit code raised",
+        message=f"{summary} The stock officer counts it in next.",
+        actor=actor,
+        object_type="unit_code",
+        object_id=str(code.pk),
+        metadata=metadata,
+    )
+
+
+def _notify_ready_to_sell(code, *, actor):
+    notify_location_group(
+        code.location,
+        "Sales Officer",
+        event_type="unit_code_on_sale",
+        category=Notification.Category.INVENTORY,
+        title="Unit code ready to sell",
+        message=(
+            f"{code.code} of {code.product.name} is counted in at {code.location.code}: "
+            f"{code.quantity_remaining} {code.unit_of_measure.code} ready to sell."
+        ),
+        actor=actor,
+        object_type="unit_code",
+        object_id=str(code.pk),
+        metadata={"location": code.location.code},
+    )
+
+
 def _check_operational_access(user, location):
     if not user_can_access_location(user, location, allow_global_view=False):
         raise PermissionDenied("This action is only allowed at a location you are assigned to.")
@@ -271,10 +322,12 @@ def create_unit_code(*, user, purchase_id, price_submission_id, location_id, qua
         if location.status != OrganizationalLocation.Status.ACTIVE:
             raise ValidationError({"location_id": "This location is not active."})
 
-        return _issue_code(
+        code = _issue_code(
             user=user, purchase=purchase, submission=submission, location=location,
             quantity=quantity, origin=UnitCode.Origin.WAREHOUSE_RECEIPT, received_on=received_on,
         )
+        _notify_unit_code_raised(code, purchase, actor=user)
+        return code
 
 
 def set_price(*, user, unit_code_id, price, reason=""):
@@ -855,6 +908,8 @@ def confirm_receipt(*, user, unit_code_id, counted_quantity, driver_number, plat
         receipt_note = f"Counted {counted}; driver {driver}; plate {plate}"
         _record(code, Event.RECEIPT_CONFIRMED, user, reason=f"{receipt_note}. {notes}" if notes else receipt_note)
         _close_if_empty(code, user)
+        if code.status != UnitCode.Status.CLOSED:
+            _notify_ready_to_sell(code, actor=user)
     return code
 
 
