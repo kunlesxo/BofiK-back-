@@ -186,7 +186,9 @@ ROLE_PERMISSIONS = {
 
     "General Manager": [
         "approve_purchase_order",
+        "approve_supplier_invoice",
         "approve_stock_adjustment",
+        "view_all_locations",
         "view_all_unit_codes",
         "view_unit_codes",
         "approve_unit_restart",
