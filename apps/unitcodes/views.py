@@ -50,7 +50,7 @@ class UnitCodeListCreateView(APIView):
     def get(self, request):
         try:
             qs = services.visible_unit_codes(request.user).select_related(
-                "product", "location", "unit_of_measure", "source_code"
+                "product", "location", "unit_of_measure", "source_code", "purchase"
             )
         except DjangoPermissionDenied as exc:
             return _error(exc)
@@ -82,7 +82,7 @@ class UnitCodeDetailView(APIView):
     def get(self, request, pk):
         try:
             code = services.visible_unit_codes(request.user).select_related(
-                "product", "location", "unit_of_measure", "source_code"
+                "product", "location", "unit_of_measure", "source_code", "purchase"
             ).get(pk=pk)
         except ObjectDoesNotExist:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)

@@ -19,13 +19,14 @@ class UnitCodeSerializer(serializers.ModelSerializer):
     location = serializers.SerializerMethodField()
     unit_of_measure = serializers.SerializerMethodField()
     source_code = serializers.SerializerMethodField()
+    purchase = serializers.SerializerMethodField()
     available_quantity = serializers.IntegerField(read_only=True)
 
     class Meta:
         model = UnitCode
         fields = [
             "id", "code", "product", "location", "unit_of_measure", "origin",
-            "source_code", "cost_per_unit", "total_cost", "quantity_received", "quantity_remaining",
+            "source_code", "purchase", "cost_per_unit", "total_cost", "quantity_received", "quantity_remaining",
             "quantity_reserved", "available_quantity", "price", "retail_price", "wholesale_price",
             "retail_min_quantity", "wholesale_min_quantity", "status",
             "received_on", "stop_reason", "stopped_at", "restart_requested_at",
@@ -48,6 +49,11 @@ class UnitCodeSerializer(serializers.ModelSerializer):
 
     def get_source_code(self, obj):
         return obj.source_code.code if obj.source_code_id else None
+
+    def get_purchase(self, obj):
+        if obj.purchase_id is None:
+            return None
+        return {"id": str(obj.purchase_id), "reference": obj.purchase.reference}
 
 
 class UnitCodeEventSerializer(serializers.ModelSerializer):
