@@ -25,6 +25,24 @@ from .models import (
     SupplierInvoiceLine,
 )
 
+TECHNOLOGY_ROOM_GROUP = "Technology Room"
+
+
+def _notify_technology_room_approved(order, actor):
+    notify_group(
+        TECHNOLOGY_ROOM_GROUP,
+        event_type="purchase_order_approved",
+        category=Notification.Category.INVENTORY,
+        title="Purchase order approved",
+        message=(
+            f"{order.reference} to {order.supplier.name} for {order.location.code} is approved. "
+            "Expect the goods to be counted in."
+        ),
+        actor=actor,
+        object_type="purchase_order",
+        object_id=str(order.pk),
+    )
+
 
 def _require(user, codename):
     if not user_has_staff_permission(user, f"purchases.{codename}"):
@@ -109,6 +127,8 @@ def create_purchase_order(*, user, supplier_id, location_id, lines):
                 object_type="purchase_order",
                 object_id=str(order.pk),
             )
+        else:
+            _notify_technology_room_approved(order, user)
     return order
 
 
@@ -124,6 +144,7 @@ def approve_purchase_order(*, user, order_id):
         order.approved_by = user
         order.approved_at = timezone.now()
         order.save()
+        _notify_technology_room_approved(order, user)
     return order
 
 
@@ -152,6 +173,19 @@ def record_goods_receipt(*, user, order_id, received):
         done = all(line.quantity_received >= line.quantity_ordered for line in lines.values())
         order.status = PurchaseOrder.Status.RECEIVED if done else PurchaseOrder.Status.PARTLY_RECEIVED
         order.save()
+        notify_group(
+            TECHNOLOGY_ROOM_GROUP,
+            event_type="goods_received",
+            category=Notification.Category.INVENTORY,
+            title="Goods received" if done else "Goods part received",
+            message=(
+                f"{order.reference} from {order.supplier.name} at {order.location.code}: "
+                "create unit codes for the items that arrived."
+            ),
+            actor=user,
+            object_type="purchase_order",
+            object_id=str(order.pk),
+        )
     return order
 
 
@@ -264,6 +298,19 @@ def approve_supplier_invoice(*, user, invoice_id):
         invoice.approved_by = user
         invoice.approved_at = timezone.now()
         invoice.save()
+        notify_group(
+            TECHNOLOGY_ROOM_GROUP,
+            event_type="stock_ready",
+            category=Notification.Category.INVENTORY,
+            title="Stock ready for unit codes",
+            message=(
+                f"Invoice {invoice.invoice_number} for {invoice.order.reference} is approved. "
+                "The items can now be made into unit codes."
+            ),
+            actor=user,
+            object_type="supplier_invoice",
+            object_id=str(invoice.pk),
+        )
     return invoice
 def resolve_disputed_invoice(*, user, invoice_id, resolution_note):
     """

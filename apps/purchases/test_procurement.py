@@ -8,6 +8,7 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from apps.accounts.models import StaffProfile, User
+from apps.notifications.models import Notification
 from apps.locations.models import OrganizationalLocation, StaffLocationAssignment
 from apps.notifications.models import Notification
 from apps.products.models import Brand, Product, UnitOfMeasure
@@ -77,6 +78,29 @@ class ProcurementTests(TestCase):
         order.refresh_from_db()
         self.assertEqual(order.status, PurchaseOrder.Status.APPROVED)
 
+    def test_technology_room_is_told_about_a_small_order_when_it_is_raised(self):
+        tech, _ = self.person("tech@bofik.com", "Technology Room", "T1")
+        order = self.order(quantity=10, price="5000")
+        approved = Notification.objects.filter(recipient=tech, event_type="purchase_order_approved")
+        self.assertEqual(approved.count(), 1)
+        self.assertIn(order.reference, approved.get().message)
+
+    def test_technology_room_is_told_when_a_large_order_is_approved_and_when_goods_arrive(self):
+        tech, _ = self.person("tech2@bofik.com", "Technology Room", "T2")
+        order = self.order(quantity=2000, price="5000")
+        self.assertFalse(Notification.objects.filter(recipient=tech, event_type="purchase_order_approved").exists())
+        proc.approve_purchase_order(user=self.gm, order_id=order.pk)
+        approved = Notification.objects.filter(recipient=tech, event_type="purchase_order_approved")
+        self.assertEqual(approved.count(), 1)
+        self.assertIn(order.reference, approved.get().message)
+
+        line = order.lines.get()
+        proc.record_goods_receipt(user=self.stock, order_id=order.pk,
+                                  received=[{"order_line_id": str(line.pk), "quantity_received": 60}])
+        received = Notification.objects.filter(recipient=tech, event_type="goods_received")
+        self.assertEqual(received.count(), 1)
+        self.assertEqual(received.get().title, "Goods part received")
+
     def test_goods_are_counted_in_at_the_site_and_order_tracks_partial_receipt(self):
         order = self.order(quantity=100)
         line = order.lines.get()
@@ -111,13 +135,19 @@ class ProcurementTests(TestCase):
         self.assertEqual(purchase.quantity, 100)
         self.assertEqual(purchase.total_cost, Decimal("500000.00"))
 
+<<<<<<< HEAD
     def test_approved_invoice_asks_the_other_finance_managers_to_price_it(self):
         second_finance = self.person("finance2@bofik.com", "Finance Manager", "F2")[0]
+=======
+    def test_technology_room_is_told_when_an_approved_invoice_makes_stock_ready(self):
+        tech, _ = self.person("tech@bofik.com", "Technology Room", "T1")
+>>>>>>> origin/feat/po-tech-room-updates
         order = self.order(quantity=100, price="5000.00")
         line = order.lines.get()
         proc.record_goods_receipt(user=self.stock, order_id=order.pk,
                                   received=[{"order_line_id": str(line.pk), "quantity_received": 100}])
         invoice = proc.record_supplier_invoice(
+<<<<<<< HEAD
             user=self.procure, order_id=order.pk, invoice_number="INV-NOTE-1",
             lines=[{"order_line_id": str(line.pk), "quantity_invoiced": 100, "unit_price": "5000.00"}],
         )
@@ -126,6 +156,15 @@ class ProcurementTests(TestCase):
         self.assertIn(order.reference, note.message)
         self.assertFalse(
             Notification.objects.filter(recipient=self.finance, event_type="purchase_needs_price").exists()
+=======
+            user=self.procure, order_id=order.pk, invoice_number="INV-010",
+            lines=[{"order_line_id": str(line.pk), "quantity_invoiced": 100, "unit_price": "5000.00"}],
+        )
+        proc.approve_supplier_invoice(user=self.finance, invoice_id=invoice.pk)
+        self.assertTrue(
+            Notification.objects.filter(recipient=tech, event_type="stock_ready",
+                                        object_id=str(invoice.pk)).exists()
+>>>>>>> origin/feat/po-tech-room-updates
         )
 
     def test_invoice_for_a_different_quantity_is_disputed_and_cannot_be_approved(self):
