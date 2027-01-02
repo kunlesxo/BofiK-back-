@@ -56,7 +56,12 @@ class AssignmentListCreateView(APIView):
         )
 
         user = request.user
-        if not (user.is_superuser or user.has_perm("locations.view_all_locations")):
+        if not (
+            user.is_superuser
+            or user.has_perm("locations.view_all_locations")
+            # Whoever assigns staff anywhere must be able to see the result.
+            or user_has_staff_permission(user, PERM_MANAGE)
+        ):
             staff = get_active_staff(user)
             qs = qs.filter(
                 Q(staff=staff)
@@ -161,6 +166,7 @@ class AssignmentOptionsView(APIView):
                     "id": str(p.pk),
                     "user_id": str(p.user_id),
                     "employee_number": p.employee_number,
+                    "name": f"{p.user.first_name} {p.user.last_name}".strip(),
                     "email": p.user.email,
                     "department": p.department,
                     "job_title": p.job_title,

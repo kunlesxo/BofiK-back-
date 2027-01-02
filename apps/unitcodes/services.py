@@ -62,6 +62,13 @@ def _positive_price(value):
     return price.quantize(Decimal("0.01"))
 
 
+def _required_text(value, field, message):
+    text = str(value or "").strip()
+    if not text:
+        raise ValidationError({field: message})
+    return text
+
+
 def _new_unit_code():
     """A unit code is an opaque, unguessable identifier. Product, site and purchase live on the record."""
     while True:
@@ -90,6 +97,57 @@ def _record(code, event_type, actor, *, quantity_change=0, old="", new="", refer
         reference=reference,
         reason=reason,
         actor=actor,
+    )
+
+
+def _notify_unit_code_raised(code, purchase, *, actor):
+    """Tell the branch's stock officers to count the goods in, and procurement that the code exists."""
+    summary = (
+        f"{code.code}: {code.quantity_received} {code.unit_of_measure.code} of {code.product.name} "
+        f"at {code.location.code}, from {purchase.reference}."
+    )
+    metadata = {"location": code.location.code, "purchase": purchase.reference}
+    notify_location_group(
+        code.location,
+        "Stock Officer",
+        event_type="unit_code_to_count",
+        category=Notification.Category.INVENTORY,
+        title="Unit code to count in",
+        message=f"{summary} Count it in with the driver and plate number before it can be sold.",
+        severity=Notification.Severity.IMPORTANT,
+        actor=actor,
+        object_type="unit_code",
+        object_id=str(code.pk),
+        metadata=metadata,
+    )
+    notify_group(
+        "Procurement Officer",
+        event_type="unit_code_raised",
+        category=Notification.Category.INVENTORY,
+        title="Unit code raised",
+        message=f"{summary} The stock officer counts it in next.",
+        actor=actor,
+        object_type="unit_code",
+        object_id=str(code.pk),
+        metadata=metadata,
+    )
+
+
+def _notify_ready_to_sell(code, *, actor):
+    notify_location_group(
+        code.location,
+        "Sales Officer",
+        event_type="unit_code_on_sale",
+        category=Notification.Category.INVENTORY,
+        title="Unit code ready to sell",
+        message=(
+            f"{code.code} of {code.product.name} is counted in at {code.location.code}: "
+            f"{code.quantity_remaining} {code.unit_of_measure.code} ready to sell."
+        ),
+        actor=actor,
+        object_type="unit_code",
+        object_id=str(code.pk),
+        metadata={"location": code.location.code},
     )
 
 
@@ -264,10 +322,12 @@ def create_unit_code(*, user, purchase_id, price_submission_id, location_id, qua
         if location.status != OrganizationalLocation.Status.ACTIVE:
             raise ValidationError({"location_id": "This location is not active."})
 
-        return _issue_code(
+        code = _issue_code(
             user=user, purchase=purchase, submission=submission, location=location,
             quantity=quantity, origin=UnitCode.Origin.WAREHOUSE_RECEIPT, received_on=received_on,
         )
+        _notify_unit_code_raised(code, purchase, actor=user)
+        return code
 
 
 def set_price(*, user, unit_code_id, price, reason=""):
@@ -280,7 +340,7 @@ def set_price(*, user, unit_code_id, price, reason=""):
     if not reason:
         raise ValidationError({"reason": "A reason is required for a price change."})
     with transaction.atomic():
-        code = UnitCode.objects.select_for_update().select_related("purchase").get(pk=unit_code_id)
+        code = UnitCode.objects.select_for_update(of=("self",)).select_related("purchase").get(pk=unit_code_id)
         if code.status == UnitCode.Status.CLOSED:
             raise ValidationError("A closed unit code cannot be repriced.")
         if code.price == price:
@@ -449,14 +509,16 @@ def report_loss(*, user, unit_code_id, quantity, kind, reason):
 
 
 def live_unit_for(location, product):
-    """The unit a product sells from at a branch: the oldest open unit that still has stock.
+    """The unit a product sells from at a branch: the oldest counted-in open unit that still has stock.
 
-    The next unit of the same product goes on sale only once this one is sold out.
+    A unit goes on sale only after its stock is counted in. The next unit of the same product
+    goes on sale only once this one is sold out.
     """
     return (
         UnitCode.objects.filter(
             location=location, product=product,
             status=UnitCode.Status.OPEN, quantity_remaining__gt=0,
+            receipt_confirmed_at__isnull=False,
         )
         .order_by("created_at")
         .first()
@@ -466,7 +528,10 @@ def live_unit_for(location, product):
 def live_units_at(location_id):
     """One live unit per product at a branch, for the sales terminal's product cards."""
     codes = (
-        UnitCode.objects.filter(location_id=location_id, status=UnitCode.Status.OPEN, quantity_remaining__gt=0)
+        UnitCode.objects.filter(
+            location_id=location_id, status=UnitCode.Status.OPEN, quantity_remaining__gt=0,
+            receipt_confirmed_at__isnull=False,
+        )
         .order_by("created_at")
     )
     seen = set()
@@ -808,10 +873,15 @@ def _non_negative_int(value, field):
     return number
 
 
-def confirm_receipt(*, user, unit_code_id, counted_quantity, notes=""):
-    """A stock officer counts goods that arrived. A short count is recorded as a shortage on receipt."""
+def confirm_receipt(*, user, unit_code_id, counted_quantity, driver_number, plate_number, notes=""):
+    """A stock officer counts goods that arrived, with the driver and vehicle that brought them.
+
+    A short count is recorded as a shortage on receipt. The unit can be sold only after this.
+    """
     _require(user, "confirm_receipt")
     counted = _non_negative_int(counted_quantity, "counted_quantity")
+    driver = _required_text(driver_number, "driver_number", "Enter the driver's number.")
+    plate = _required_text(plate_number, "plate_number", "Enter the vehicle's plate number.")
     with transaction.atomic():
         code = UnitCode.objects.select_for_update().select_related("location").get(pk=unit_code_id)
         _check_operational_access(user, code.location)
@@ -832,9 +902,14 @@ def confirm_receipt(*, user, unit_code_id, counted_quantity, notes=""):
         code.counted_quantity = counted
         code.receipt_confirmed_at = timezone.now()
         code.receipt_confirmed_by = user
+        code.receipt_driver_number = driver
+        code.receipt_plate_number = plate
         code.save()
-        _record(code, Event.RECEIPT_CONFIRMED, user, reason=notes or f"Counted {counted}")
+        receipt_note = f"Counted {counted}; driver {driver}; plate {plate}"
+        _record(code, Event.RECEIPT_CONFIRMED, user, reason=f"{receipt_note}. {notes}" if notes else receipt_note)
         _close_if_empty(code, user)
+        if code.status != UnitCode.Status.CLOSED:
+            _notify_ready_to_sell(code, actor=user)
     return code
 
 

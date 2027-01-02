@@ -15,9 +15,4 @@ class Migration(migrations.Migration):
             name="logo",
             field=models.ImageField(blank=True, null=True, upload_to="brands/"),
         ),
-        migrations.AddField(
-            model_name="product",
-            name="image",
-            field=models.ImageField(blank=True, null=True, upload_to="products/"),
-        ),
     ]

@@ -71,6 +71,9 @@ class UnitCode(models.Model):
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT,
         related_name="confirmed_unit_receipts",
     )
+    # Who brought the stock in, recorded at count-in.
+    receipt_driver_number = models.CharField(max_length=40, blank=True, default="")
+    receipt_plate_number = models.CharField(max_length=20, blank=True, default="")
     total_cost = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True)
     quantity_received = models.PositiveIntegerField()
     quantity_remaining = models.PositiveIntegerField()

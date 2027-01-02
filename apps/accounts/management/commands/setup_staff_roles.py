@@ -186,7 +186,9 @@ ROLE_PERMISSIONS = {
 
     "General Manager": [
         "approve_purchase_order",
+        "approve_supplier_invoice",
         "approve_stock_adjustment",
+        "view_all_locations",
         "view_all_unit_codes",
         "view_unit_codes",
         "approve_unit_restart",
@@ -250,11 +252,13 @@ ROLE_PERMISSIONS = {
 
     "Operations Manager": [
         "approve_price_submission",
+        "view_purchases",
         "approve_stock_adjustment",
         "view_all_unit_codes",
         "view_unit_codes",
         "stop_unit_sales",
         "manage_staff_assignments",
+        "approve_staff_assignments",
         "view_company_dashboard",
         "view_sales",
         "view_inventory",
@@ -382,6 +386,7 @@ ROLE_PERMISSIONS = {
         "create_purchase",
         "view_purchases",
         "view_inventory",
+        "view_unit_codes",
         "view_procurement",
         "manage_procurement",
         "manage_suppliers",

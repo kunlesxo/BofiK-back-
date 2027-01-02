@@ -26,6 +26,7 @@ class PriceSubmissionSerializer(serializers.ModelSerializer):
 
 
 class PurchaseSerializer(serializers.ModelSerializer):
+    pending_price = serializers.SerializerMethodField()
     supplier = serializers.SerializerMethodField()
     product = serializers.SerializerMethodField()
     unit_of_measure = serializers.SerializerMethodField()
@@ -39,7 +40,7 @@ class PurchaseSerializer(serializers.ModelSerializer):
         fields = [
             "id", "reference", "supplier", "product", "unit_of_measure", "quantity",
             "quantity_allocated", "quantity_unallocated", "total_cost", "unit_cost",
-            "purchase_date", "recorded_by", "active_price", "created_at",
+            "purchase_date", "recorded_by", "pending_price", "active_price", "created_at",
         ]
 
     def get_supplier(self, obj):
@@ -56,6 +57,10 @@ class PurchaseSerializer(serializers.ModelSerializer):
 
     def get_recorded_by(self, obj):
         return obj.recorded_by.email
+
+    def get_pending_price(self, obj):
+        waiting = obj.price_submissions.filter(status=PriceSubmission.Status.SUBMITTED).first()
+        return PriceSubmissionSerializer(waiting).data if waiting else None
 
     def get_active_price(self, obj):
         active = obj.price_submissions.filter(status=PriceSubmission.Status.APPROVED).first()

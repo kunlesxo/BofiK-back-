@@ -29,7 +29,7 @@ class ReceivingTests(UnitCodeBase):
 
     def test_full_count_makes_stock_sellable(self):
         code = self.uncounted(quantity=100)
-        services.confirm_receipt(user=self.stock_a, unit_code_id=code.pk, counted_quantity=100)
+        services.confirm_receipt(user=self.stock_a, unit_code_id=code.pk, counted_quantity=100, driver_number="DRV-1", plate_number="ABC-123")
         code.refresh_from_db()
         self.assertIsNotNone(code.receipt_confirmed_at)
         self.assertEqual(code.counted_quantity, 100)
@@ -37,7 +37,7 @@ class ReceivingTests(UnitCodeBase):
 
     def test_short_count_is_recorded_as_a_shortage_on_receipt(self):
         code = self.uncounted(quantity=100)
-        services.confirm_receipt(user=self.stock_a, unit_code_id=code.pk, counted_quantity=94)
+        services.confirm_receipt(user=self.stock_a, unit_code_id=code.pk, counted_quantity=94, driver_number="DRV-1", plate_number="ABC-123")
         code.refresh_from_db()
         self.assertEqual(code.quantity_remaining, 94)
         self.assertTrue(code.events.filter(event_type=UnitCodeEvent.EventType.SHORTAGE, quantity_change=-6).exists())
@@ -45,20 +45,20 @@ class ReceivingTests(UnitCodeBase):
     def test_count_above_what_was_received_is_refused(self):
         code = self.uncounted(quantity=100)
         with self.assertRaises(ValidationError):
-            services.confirm_receipt(user=self.stock_a, unit_code_id=code.pk, counted_quantity=101)
+            services.confirm_receipt(user=self.stock_a, unit_code_id=code.pk, counted_quantity=101, driver_number="DRV-1", plate_number="ABC-123")
 
     def test_stock_is_counted_once(self):
         code = self.uncounted(quantity=10)
-        services.confirm_receipt(user=self.stock_a, unit_code_id=code.pk, counted_quantity=10)
+        services.confirm_receipt(user=self.stock_a, unit_code_id=code.pk, counted_quantity=10, driver_number="DRV-1", plate_number="ABC-123")
         with self.assertRaises(ValidationError):
-            services.confirm_receipt(user=self.stock_a, unit_code_id=code.pk, counted_quantity=10)
+            services.confirm_receipt(user=self.stock_a, unit_code_id=code.pk, counted_quantity=10, driver_number="DRV-1", plate_number="ABC-123")
 
     def test_only_stock_keepers_at_that_location_can_count(self):
         code = self.uncounted(quantity=10, location=self.branch_a)
         with self.assertRaises(PermissionDenied):
-            services.confirm_receipt(user=self.stock_b, unit_code_id=code.pk, counted_quantity=10)
+            services.confirm_receipt(user=self.stock_b, unit_code_id=code.pk, counted_quantity=10, driver_number="DRV-1", plate_number="ABC-123")
         with self.assertRaises(PermissionDenied):
-            services.confirm_receipt(user=self.sales_a, unit_code_id=code.pk, counted_quantity=10)
+            services.confirm_receipt(user=self.sales_a, unit_code_id=code.pk, counted_quantity=10, driver_number="DRV-1", plate_number="ABC-123")
 
 
 class AdjustmentTests(UnitCodeBase):

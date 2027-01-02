@@ -123,12 +123,6 @@ class Product(models.Model):
         related_name="products",
     )
 
-    image = models.ImageField(
-        upload_to="products/",
-        blank=True,
-        null=True,
-    )
-
     sku = models.CharField(
         max_length=60,
         unique=True,

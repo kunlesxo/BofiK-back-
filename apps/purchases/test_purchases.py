@@ -224,7 +224,7 @@ class UnitCodeFromPurchaseTests(PurchaseBase):
         price = approved_price(self, purchase)
         source = unit_services.create_unit_code(user=self.tech, purchase_id=purchase.pk,
                                                 price_submission_id=price.pk, location_id=self.branch_a.pk, quantity=50)
-        unit_services.confirm_receipt(user=self.stock, unit_code_id=source.pk, counted_quantity=50)
+        unit_services.confirm_receipt(user=self.stock, unit_code_id=source.pk, counted_quantity=50, driver_number="DRV-1", plate_number="ABC-123")
         target = unit_services.move_stock(user=self.stock, unit_code_id=source.pk,
                                           quantity=20, to_location_id=self.branch_b.pk)
         self.assertEqual(target.purchase, purchase)
