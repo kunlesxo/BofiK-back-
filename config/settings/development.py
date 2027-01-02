@@ -15,3 +15,9 @@ CORS_ALLOWED_ORIGIN_REGEXES = [
 ]
 
 EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+
+# Dev Tunnels (development only).
+ALLOWED_HOSTS += [".devtunnels.ms"]
+CORS_ALLOWED_ORIGIN_REGEXES += [
+    r"^https://[a-z0-9-]+-5173\.[a-z0-9]+\.devtunnels\.ms$",
+]
